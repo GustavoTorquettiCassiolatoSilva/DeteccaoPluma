@@ -271,6 +271,21 @@ def build_detector(det: dict, video_path=None, background=None, tau=None, api_ke
     raise ValueError(f"detector desconhecido: {kind}")
 
 
-def build_segmenter(sc: dict):
-    """Segmentador a partir da seção `segmentacao` (None se 'nenhum')."""
-    return None if sc["segmentador"] == "nenhum" else Sam2Segmenter(sc["pesos_sam"])
+def build_segmenter(sc: dict, models_dir=None):
+    """Segmentador a partir da seção `segmentacao` (None se 'nenhum').
+
+    Pesos dados só pelo nome (ex.: sam2.1_b.pt) ficam em `models_dir` (padrão: <raiz>/modelos), e não
+    na pasta de onde o notebook roda; o ultralytics baixa para lá na 1ª vez.
+    """
+    if sc["segmentador"] == "nenhum":
+        return None
+    from pathlib import Path
+
+    w = Path(sc["pesos_sam"])
+    if not w.is_absolute() and w.parent == Path("."):
+        from .paths import project_root
+
+        d = Path(models_dir) if models_dir else project_root() / "modelos"
+        d.mkdir(parents=True, exist_ok=True)
+        w = d / w
+    return Sam2Segmenter(str(w))

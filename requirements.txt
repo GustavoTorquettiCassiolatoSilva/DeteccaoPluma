@@ -8,6 +8,8 @@ requests
 pillow
 tzdata
 pyyaml
+pygeomag
 ultralytics
 xarray
 netCDF4
+cdsapi

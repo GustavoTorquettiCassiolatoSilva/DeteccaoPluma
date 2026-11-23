@@ -109,13 +109,15 @@ def load_era5_point(src, lat, lon, when_utc: datetime | None = None) -> dict:
     return out
 
 
-def wind_from_config(vento: dict, lat=None, lon=None, when_utc: datetime | None = None) -> dict:
+def wind_from_config(vento: dict, lat=None, lon=None, when_utc: datetime | None = None, incerteza_horario_s=None) -> dict:
     """Vento da análise a partir da seção `vento` da config (ERA5 ou manual).
 
     ERA5: usa 100 m se houver (mais perto do topo de chaminés altas), senão 10 m; a incerteza
     relativa da velocidade é a maior entre `incerteza_rel` e a meia-faixa das 4 células vizinhas
     NO MESMO NÍVEL usado. Devolve u, v, nível (m), incerteza relativa, dispersão de direção (graus),
     t2m/d2m (°C, se houver) e metadados do produto (§9 do guia).
+    Com `incerteza_horario_s` (ex.: horário "por volta das 8h" = 3600 s), o vento também é lido em
+    t ± incerteza; a meia-faixa de velocidade e de direção nesse intervalo entra nas incertezas.
     """
     rel = float(vento["incerteza_rel"])
     if vento["fonte"] == "era5":
@@ -128,10 +130,22 @@ def wind_from_config(vento: dict, lat=None, lon=None, when_utc: datetime | None 
         faixa = era.get(f"speed{lvl}_faixa")
         if faixa and era.get(f"speed{lvl}"):
             rel = max(rel, (faixa[1] - faixa[0]) / (2 * era[f"speed{lvl}"]))
+        sig_dir = era.get(f"dir_to{lvl}_dispersao_deg", 0.0)
+        faixa_t = None
+        if incerteza_horario_s:
+            from datetime import timedelta
+
+            dt = timedelta(seconds=float(incerteza_horario_s))
+            pts = [load_era5_point(vento["era5_arquivo"], lat, lon, w) for w in (when_utc - dt, when_utc + dt)] + [era]
+            sp = [p[f"speed{lvl}"] for p in pts]
+            dirs = [p[f"dir_to{lvl}"] for p in pts]
+            faixa_t = dict(velocidade=(min(sp), max(sp)), direcao_para=dirs[:2], dispersao_direcao_deg=_circ_spread(dirs))
+            rel = max(rel, (max(sp) - min(sp)) / (2 * era[f"speed{lvl}"]))
+            sig_dir = max(sig_dir, _circ_spread(dirs))
         return dict(fonte="ERA5", u=era[f"u{lvl}"], v=era[f"v{lvl}"], z_ref=float(lvl), rel_u=rel,
-                    sig_dir=era.get(f"dir_to{lvl}_dispersao_deg", 0.0), t2m_C=era.get("t2m_C"),
-                    d2m_C=era.get("d2m_C"), era5=era, when_utc=when_utc)
+                    sig_dir=sig_dir, t2m_C=era.get("t2m_C"), d2m_C=era.get("d2m_C"), era5=era, when_utc=when_utc,
+                    faixa_horario=faixa_t)
     if vento["u_m_s"] is None:
         raise ValueError("Informe o vento: vento.fonte = era5 com era5_arquivo, ou u_m_s e v_m_s.")
     return dict(fonte="manual", u=float(vento["u_m_s"]), v=float(vento["v_m_s"]), z_ref=float(vento["altura_ref_m"]),
-                rel_u=rel, sig_dir=0.0, t2m_C=None, d2m_C=None, era5=None, when_utc=when_utc)
+                rel_u=rel, sig_dir=0.0, t2m_C=None, d2m_C=None, era5=None, when_utc=when_utc, faixa_horario=None)

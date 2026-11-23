@@ -22,27 +22,34 @@ PADRAO = {
     "video": {
         "arquivo": None,                   # caminho do vídeo (relativo à raiz do projeto)
         "fps_analise": 1.0,                # amostragem para área/rastreio
-        "t0_s": 0.0,                       # trecho analisado (s)
+        "t0_s": 0.0,                       # trecho analisado (s), se `trechos` for null
         "t1_s": None,
+        "trechos": None,                   # lista [{t0_s, t1_s}] (câmera parada em cada um) ou "auto" (camera.stable_segments)
+        "regiao_fixa_y0_frac": 0.4,        # medir movimento da câmera só abaixo desta fração da altura (prédios/chão, sem fumaça)
     },
     "metadados": {                         # §3 do guia: origem e condições documentadas
         "fonte": "", "local": "", "camera": "", "resolucao_fps": "", "condicoes_de_captura": "",
         "data_hora_local": None,           # início do vídeo, horário LOCAL: "2025-11-24 08:00:00"
         "fuso": "America/Sao_Paulo",
         "incerteza_horario_s": None,
+        "hipoteses": [],                   # hipóteses do caso (vão para o registro)
     },
     "camera": {
         "lat": None, "lon": None,          # graus decimais (WGS84)
         "incerteza_posicao_m": None,
-        "azimute_graus": None,             # para onde aponta o eixo da câmera
-        "azimute_referencia": "magnetico", # "magnetico" (bússola) ou "verdadeiro"
-        "declinacao_graus": None,          # leste positivo; Sudeste do Brasil ≈ -21
-        "hfov_graus": None,                # campo de visão horizontal
+        "azimute_graus": None,             # eixo da câmera: número, texto ("36° a partir do norte", "NE", "N36E")
+                                           # ou "rumo_chamine" (rumo câmera->chaminé pelas coordenadas, corrigido
+                                           # pela posição da chaminé no quadro; dá norte verdadeiro)
+        "azimute_referencia": "magnetico", # "magnetico" (bússola) ou "verdadeiro", se o texto não disser
+        "declinacao_graus": None,          # leste positivo; "wmm" = calcular (WMM2025); Sudeste do Brasil ≈ -21
+        "hfov_graus": None,                # campo de visão horizontal do vídeo
+        "focal_equiv_mm": None,            # alternativa ao hfov: focal equivalente 35 mm (celular: ~24-26 mm)
         "sigma_azimute_graus": 5.0,
         "sigma_declinacao_graus": 1.0,
     },
     "chamine": {
         "lat": None, "lon": None,
+        "incerteza_posicao_m": None,
         "topo_xy_px": None,                # [x, y] do topo da chaminé no 1º quadro analisado
         "altura_m": None,                  # escala por referência (preferida): altura real...
         "altura_px": None,                 # ...e na imagem
@@ -55,7 +62,8 @@ PADRAO = {
     },
     "vento": {
         "fonte": "manual",                 # "era5" ou "manual"
-        "era5_arquivo": None,              # netCDF já baixado
+        "era5_arquivo": None,              # netCDF já baixado; null com fonte era5 = baixar (cdsapi) para era5_dir
+        "era5_dir": "data/era5",
         "u_m_s": None, "v_m_s": None,      # manual: u (leste) e v (norte), convenção "para onde vai"
         "altura_ref_m": 10.0,
         "incerteza_rel": 0.30,             # o ERA5 é média de ~28 km
@@ -95,7 +103,7 @@ _ESCOLHAS = {
     ("segmentacao", "prompt"): ("interior", "centro", "caixa"),
     ("segmentacao", "pos_processamento"): ("none", "largest", "full"),
 }
-_CAMINHOS = (("video", "arquivo"), ("vento", "era5_arquivo"), ("analise", "referencia_dir"),
+_CAMINHOS = (("video", "arquivo"), ("vento", "era5_arquivo"), ("vento", "era5_dir"), ("analise", "referencia_dir"),
              ("deteccao", "pesos_yolo"))
 
 
@@ -143,6 +151,26 @@ def validar(cfg):
     xy = cfg["chamine"]["topo_xy_px"]
     if xy is not None and len(xy) != 2:
         raise ConfigError("chamine.topo_xy_px deve ser [x, y].")
+    tr = cfg["video"]["trechos"]
+    if tr is not None and tr != "auto":
+        if not isinstance(tr, list) or not tr:
+            raise ConfigError("video.trechos deve ser null, \"auto\" ou uma lista de {t0_s, t1_s}.")
+        for t in tr:
+            if not isinstance(t, dict) or set(t) - {"t0_s", "t1_s", "rotulo"} or float(t["t0_s"]) >= float(t["t1_s"]):
+                raise ConfigError(f"trecho inválido: {t!r} (use {{t0_s: 0, t1_s: 4}}, com t0_s < t1_s).")
+    az = cfg["camera"]["azimute_graus"]
+    if az is not None and az != "rumo_chamine":
+        from .geometry import parse_azimuth
+
+        try:
+            parse_azimuth(az)
+        except ValueError as e:
+            raise ConfigError(f"camera.azimute_graus: {e}") from e
+    dec = cfg["camera"]["declinacao_graus"]
+    if isinstance(dec, str) and dec != "wmm":
+        raise ConfigError("camera.declinacao_graus: número (leste positivo), \"wmm\" ou null.")
+    if not isinstance(cfg["metadados"]["hipoteses"], list):
+        raise ConfigError("metadados.hipoteses deve ser uma lista de textos.")
     if cfg["modo"] == "video" and not cfg["video"]["arquivo"]:
         raise ConfigError("modo 'video' exige video.arquivo (ou use modo: demo).")
     return cfg

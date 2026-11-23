@@ -9,12 +9,12 @@ description = "Caracterização de plumas de chaminé em vídeo (YOLO + SAM 2), 
 requires-python = ">=3.9"
 dependencies = [
   "numpy", "scipy", "pandas", "matplotlib", "opencv-python",
-  "scikit-image", "requests", "pillow", "tzdata", "pyyaml",
+  "scikit-image", "requests", "pillow", "tzdata", "pyyaml", "pygeomag",
 ]
 
 [project.optional-dependencies]
 ml = ["ultralytics"]
-era5 = ["xarray", "netCDF4"]
+era5 = ["xarray", "netCDF4", "cdsapi"]
 dev = ["pytest", "xarray"]
 
 [tool.setuptools.packages.find]

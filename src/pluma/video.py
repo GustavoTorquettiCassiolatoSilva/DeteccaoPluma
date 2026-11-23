@@ -153,7 +153,11 @@ def read_frame(path, frame_idx):
 
 
 def load_mask(out_dir, frame_idx):
-    m = cv2.imread(str(Path(out_dir) / "masks" / f"f{frame_idx:06d}.png"), cv2.IMREAD_GRAYSCALE)
+    """Máscara salva do quadro, ou None (quadro sem detecção)."""
+    p = Path(out_dir) / "masks" / f"f{int(frame_idx):06d}.png"
+    if not p.exists():
+        return None
+    m = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
     return None if m is None else m > 0
 
 
@@ -170,3 +174,23 @@ def export_frames(path, out_dir, every_s=2.0, video_id=None, quality=95):
     df = pd.DataFrame(rows)
     df.to_csv(out / "indice_quadros.csv", index=False)
     return df
+
+
+def process_segments(path, trechos, detector, results_dir, segmenter=None, target_fps=5, prompt="interior",
+                     mode="largest", ident_params=None):
+    """process_video em cada trecho (câmera parada), com cache próprio por trecho.
+
+    trechos: saída de camera.segment_frames (t0_s, t1_s, zoom, fonte_xy_px). Devolve (df, pastas):
+    df com colunas extras trecho, zoom, fonte_x, fonte_y; pastas = {quadro: pasta das máscaras}.
+    """
+    dfs, pastas = [], {}
+    for i, tr in enumerate(trechos):
+        ident = cache_identity(path, fps_analise=target_fps, t0_s=tr["t0_s"], t1_s=tr["t1_s"], **(ident_params or {}))
+        d = cache_dir(results_dir, ident)
+        df = process_video(path, detector, d, segmenter, target_fps=target_fps, t0=tr["t0_s"], t1=tr["t1_s"],
+                           prompt=prompt, mode=mode, ident=ident)
+        fx, fy = tr.get("fonte_xy_px") or (np.nan, np.nan)
+        df = df.assign(trecho=i, zoom=float(tr.get("zoom", 1.0)), fonte_x=fx, fonte_y=fy)
+        pastas.update({int(f): d for f in df.frame})
+        dfs.append(df)
+    return pd.concat(dfs, ignore_index=True), pastas

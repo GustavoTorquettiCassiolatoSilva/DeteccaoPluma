@@ -1,0 +1,63 @@
+# Caso de exemplo: fumaça escura na URE Joinville Ambiental (usina de recuperação energética), Joinville-SC.
+# Vídeo de TERCEIROS (NSC Total): uso só acadêmico e privado; não versionar (data/ está no .gitignore).
+# Cada valor diz de onde veio. "A CONFIRMAR" = o usuário confere no Google Maps/Street View.
+modo: video
+
+video:
+  arquivo: data/joinville_ure_2025-11-24.mp4   # sha256 no registro de cada execução
+  fps_analise: 5                # vídeo curto (14 s): 5 fps dá ~30 quadros nos trechos
+  trechos:                      # câmera parada (pluma.camera.stable_segments sugere (0,0-4,0) e (12,2-14,1))
+    - {t0_s: 0.0, t1_s: 4.0}    # zoom 1,00 (o zoom começa em 4,1 s)
+    - {t0_s: 12.3, t1_s: 14.1}  # zoom ~1,72 em relação ao 1º trecho: medido e corrigido na escala
+  regiao_fixa_y0_frac: 0.4      # movimento da câmera medido abaixo de 40% da altura (galpão, cerca, estrada)
+
+metadados:
+  fonte: "NSC Total (YouTube https://www.youtube.com/watch?v=YtEJyJgVzCc, publicado em 25/11/2025); autor da gravação não identificado"
+  local: "URE Joinville Ambiental, Parque de Educação Ambiental Bororós (aterro sanitário), Rua dos Bororós, 890, Zona Industrial Norte, Joinville-SC"
+  camera: "celular (modelo desconhecido), vertical 480x848, 30 fps, 14,1 s; câmera na mão com zoom e panorâmica"
+  resolucao_fps: "480x848, 30 fps (versão do YouTube, recomprimida)"
+  condicoes_de_captura: "céu nublado cinza; fumaça cinza-escura com bordas de baixo contraste; câmera no pé da estrada de cascalho olhando para cima"
+  data_hora_local: "2025-11-24 08:00:00"   # "por volta das 8h de segunda-feira" (NSC Total)
+  fuso: America/Sao_Paulo                   # UTC-3 (sem horário de verão desde 2019) -> 11:00 UTC
+  incerteza_horario_s: 3600                 # "por volta das 8h" = ±1 h
+  hipoteses:
+    - "Horário: 08:00 local ± 1 h, segundo a reportagem; não há metadado de gravação no arquivo do YouTube."
+    - "O vídeo pode ter sido recortado e/ou reduzido pela emissora (480x848 é a versão do YouTube). Se houve recorte, o campo de visão real é MENOR que o suposto e a escala m/px está superestimada (m/px real = estimado / fator de recorte)."
+    - "Campo de visão: lente principal de celular, focal equivalente ~26 mm, sem zoom no 1º trecho; quadro = sensor inteiro na proporção 9:16."
+    - "Escala no plano vertical que passa pela chaminé (perpendicular à visada); fumaça mais perto ou mais longe que a chaminé tem escala diferente."
+    - "Posição da câmera deduzida dos marcos visíveis (estrada de cascalho, cerca, portão, placa da URE): A CONFIRMAR."
+
+camera:
+  lat: null                     # A CONFIRMAR no Street View: pé da estrada de cascalho que sobe até o portão
+  lon: null
+  incerteza_posicao_m: 30       # posição deduzida pelos marcos
+  azimute_graus: rumo_chamine   # sem bússola: rumo câmera->chaminé, corrigido pela coluna da chaminé no quadro
+  hfov_graus: null
+  focal_equiv_mm: 26            # hipótese (ver metadados.hipoteses)
+
+chamine:
+  lat: -26.2481                 # PROVISÓRIO: ponto da Rua dos Bororós no CEP 89239-290 (OpenStreetMap/Nominatim)
+  lon: -48.9045                 # A CONFIRMAR: topo da chaminé da URE no Google Maps
+  incerteza_posicao_m: 1000     # até confirmar (basta para o ERA5: grade de ~28 km)
+  topo_xy_px: [282, 450]        # medido no quadro 0 (chaminé com ~9 px de largura); no 2º trecho vem do zoom medido
+  altura_m: null
+  altura_px: null
+  topo_m: null
+
+vento:
+  fonte: era5                   # baixado com cache em data/era5 (chave em config/chaves.py)
+  era5_arquivo: null
+  incerteza_rel: 0.30
+
+deteccao:
+  detector: roboflow
+  roboflow_url: https://serverless.roboflow.com/gustavo-cassiolato-unifesp-br/workflows/smoke-plume-from-chimney-vsmoke-plume-from-chimney-tu9hz-2-yolo26s-t1-logic
+
+segmentacao:
+  segmentador: sam2
+  pesos_sam: sam2.1_b.pt        # em modelos/ (baixado na 1ª vez)
+  prompt: interior
+  pos_processamento: largest
+
+analise:
+  incerteza_rel_escala: 0.30    # campo de visão/recorte desconhecidos (a parte da distância é somada à parte)

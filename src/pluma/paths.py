@@ -47,3 +47,24 @@ def resolve(path, root=None) -> Path | None:
         return None
     p = Path(path).expanduser()
     return p if p.is_absolute() else (Path(root) if root else project_root()) / p
+
+
+def load_dotenv(root=None, override=False):
+    """Lê <raiz>/.env (linhas NOME=valor) para os.environ. Devolve os NOMES lidos (nunca os valores).
+
+    Usado para ROBOFLOW_API_KEY no VS Code/Jupyter local. O .env está no .gitignore.
+    """
+    p = (Path(root) if root else project_root()) / ".env"
+    if not p.is_file():
+        return []
+    lidos = []
+    for linha in p.read_text(encoding="utf-8").splitlines():
+        linha = linha.strip()
+        if not linha or linha.startswith("#") or "=" not in linha:
+            continue
+        k, v = linha.removeprefix("export ").split("=", 1)
+        k, v = k.strip(), v.strip().strip('"').strip("'")
+        if override or k not in os.environ:
+            os.environ[k] = v
+        lidos.append(k)
+    return lidos

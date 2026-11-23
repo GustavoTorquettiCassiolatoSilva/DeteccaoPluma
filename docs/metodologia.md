@@ -17,11 +17,26 @@ Conferência: $u>0,v=0$ → sopra **para leste** (90°), vem de 270°. O ERA5 fo
 - **Escala:** $m/px = H_{chaminé}/h_{px}$ (preferida), ou $2d\tan(\mathrm{HFOV}/2)/W_{px}$ com a focal equivalente 35 mm. Vale no plano da pluma; se ela se afasta da câmera, a escala varia (`geometry.scale_drift`).
 - **Consistência:** o lado para onde a pluma vai na imagem deve concordar com o sinal de Δ; se não, revisar azimute, declinação ou $u,v$.
 
+## 2b. Entradas geográficas, câmera na mão e escala (E1)
+
+- **Azimute em texto** (`geometry.parse_azimuth`): "36° a partir do norte", "36 graus magnético", pontos cardeais ("NE", "SSO") e rumos de quadrante ("N36E"). **Declinação** automática pelo WMM2025 (`geometry.magnetic_declination`, pacote `pygeomag`; conferida com os valores oficiais de teste da NOAA; em Joinville, nov/2025: D ≈ −20,3°).
+- **Sem bússola** (`azimute_graus: rumo_chamine`): com as coordenadas da câmera e da chaminé, o eixo da câmera é o rumo câmera→chaminé corrigido pela coluna da chaminé no quadro (câmera pinhole: $\theta_{eixo}=\theta_{alvo}-\arctan[(x-W/2)/(W/2)\cdot\tan(\mathrm{HFOV}/2)]$). Dá norte verdadeiro direto; σ do azimute ≈ arctan(σ_posição/distância).
+- **Câmera na mão** (`pluma.camera`): o movimento é medido no fundo fixo (SIFT + RANSAC, similaridade = escala, rotação e translação, na parte de baixo do quadro, longe da fumaça). Só entram **trechos sem zoom**. O zoom de cada trecho em relação ao 1º corrige a escala (m/px do trecho = m/px do 1º ÷ zoom). Mesmo nos trechos "parados" a câmera escorrega: **cada quadro** é registrado no 1º para saber onde está o topo da chaminé (em Joinville a chaminé anda até 63 px em 4 s). Quadros fora dos trechos ficam registrados como descartados.
+- **Escala por campo de visão:** m/px = 2·d·tan(HFOV/2)/W, com d = distância câmera→chaminé (horizontal) e HFOV da focal equivalente. Vale no plano vertical da chaminé. Incerteza = campo de visão/recorte (config, 30% no exemplo) ⊕ σ_posição/d.
+- **Hipótese de recorte (vídeo de emissora):** se o vídeo foi recortado por um fator c ≥ 1, o HFOV real é ~HFOV/c e a escala real é m/px/c: o erro é **assimétrico** (a escala só pode estar superestimada). Registrado em `metadados.hipoteses`.
+- **Horário incerto:** o vento ERA5 é lido em t e em t ± incerteza; a meia-faixa de velocidade e direção entra nas incertezas (`wind.wind_from_config`).
+
+## 2c. Quando o modelo de difusão NÃO se aplica
+
+`diffusion.model_applicability`: o K do modelo de pluma esbelta só é calculado se U ≥ 1 m/s, |sen Δ| ≥ 0,26 e o eixo da pluma na imagem estiver a ≤ 30° da horizontal. Fora disso (vento fraco, pluma subindo pelo empuxo) o K não é calculado: um número sem sentido físico seria pior que nenhum. Ficam as medidas aparentes e as dimensões projetadas no plano da chaminé.
+
 ## 3. Segmentação
 
 YOLO localiza a pluma (caixa); o SAM 2 recebe a caixa e 1 ponto positivo e devolve a máscara; pós-processamento = maior componente conexo.
 
-**Onde vai o ponto positivo (prompt `interior`, padrão desde a E0).** A variante A do notebook 01 punha o ponto no centro da caixa. Numa pluma inclinada ou curva o centro da caixa cai no céu, e um ponto positivo fora da fumaça é desastroso: no notebook 01, o 2º ponto mal colocado (variante B) derrubou o IoU de 0,83 para 0,51. Agora: 1ª passada do SAM 2 só com a caixa; o ponto vai no ponto mais interno dessa máscara (máximo da distância à borda); 2ª passada com caixa + ponto. Custa 2 chamadas por quadro. As opções `centro` e `caixa` continuam na config para comparação. Ainda não comparado em máscaras manuais do vídeo de campo (etapa E2). **A máscara é uma proposta a revisar**: validar com máscaras manuais (`data/referencia/`). O SAM 2 não é re-treinado; o YOLO é treinado no notebook 04.
+**Onde vai o ponto positivo (prompt `interior`, padrão desde a E0).** A variante A do notebook 01 punha o ponto no centro da caixa. Numa pluma inclinada ou curva o centro da caixa cai no céu, e um ponto positivo fora da fumaça é desastroso: no notebook 01, o 2º ponto mal colocado (variante B) derrubou o IoU de 0,83 para 0,51. Agora: 1ª passada do SAM 2 só com a caixa; o ponto vai no ponto mais interno dessa máscara (máximo da distância à borda); 2ª passada com caixa + ponto. Custa 2 chamadas por quadro. As opções `centro` e `caixa` continuam na config para comparação. Ainda não comparado em máscaras manuais do vídeo de campo (etapa E2).
+
+**Falha observada no vídeo de Joinville (E1):** o YOLO devolve caixas que cobrem quase toda a parte de cima da imagem, e nos quadros do 1º trecho (zoom 1×, fumaça cinza contra céu nublado cinza) o SAM 2 segmenta o **céu** com a pluma como buraco. Isso acontece com os prompts `interior` e `centro`, com ponto logo acima da chaminé e com pontos negativos. No trecho com zoom 1,7× a fumaça foi isolada num dos dois quadros. Essas máscaras não servem para medir; a correção é tema da E2. **A máscara é uma proposta a revisar**: validar com máscaras manuais (`data/referencia/`). O SAM 2 não é re-treinado; o YOLO é treinado no notebook 04.
 
 No notebook 01 (uma imagem) as variantes simples e elaboradas ficaram entre IoU 0,83 e 0,85, e a limpeza por brilho/morfologia piorou as boas. Ela supõe fumaça mais escura que o céu, o que falha em plumas brancas; por isso não foi portada.
 

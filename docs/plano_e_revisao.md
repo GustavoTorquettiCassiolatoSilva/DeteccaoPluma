@@ -6,16 +6,40 @@ atualize a seção "Estado" ao fim de cada etapa.
 
 ## Estado
 - [x] E0 Base corrigida (23/11/2026)
-- [ ] E1 Caso de exemplo + entradas geográficas
+- [~] E1 Caso de exemplo + entradas geográficas (código pronto; faltam coordenadas e máscaras válidas, ver abaixo)
 - [ ] E2 Várias plumas e rastreio
 - [ ] E3 Vídeo de saída com sobreposição
 - [ ] E4 Movimento
 - [ ] E5 ERA5 via cdsapi
 - [ ] E6 K com incerteza completa
 - [ ] E7 Mapa folium
-- [ ] E8 Documentação e teste no Colab
+- [ ] E8 Documentação (Colab opcional)
 
-Próximo passo: **E1** (criar `config/exemplo.yaml` para o vídeo de Joinville).
+Próximo passo: decisões do usuário sobre a segmentação de Joinville e as coordenadas (ver "Estado da E1").
+
+### Estado da E1 (23/11/2026)
+Feito (não commitado ainda):
+- `config/exemplo.yaml` (Joinville) com fonte, horário 08:00 ± 1 h, trechos 0–4,0 s e 12,3–14,1 s (zoom 1,718
+  medido), topo da chaminé (282, 450) no quadro 0, hipóteses (inclui recorte pela emissora). Coordenadas da
+  chaminé PROVISÓRIAS (Rua dos Bororós, CEP 89239-290, OSM/Nominatim, ±1 km); câmera em branco.
+  Endereço da URE: Rua dos Bororós, 890, Zona Industrial Norte (Parque Bororós/aterro). OSM tem polígonos de
+  aterro em (-26,2441; -48,9009) e (-26,2474; -48,8955); o Overpass estava sobrecarregado, prédio da URE não achado.
+- `geometry`: azimute em texto, declinação WMM2025 (pygeomag), eixo da câmera pelo rumo da chaminé,
+  `camera_geometry` (cada número com a fonte). `camera.py`: movimento, trechos estáveis, zoom entre trechos,
+  registro por quadro. `era5.py`: download com cache (chave de config/chaves.py); ERA5 de 24/11/2025 09–14 UTC
+  em data/era5. `wind`: incerteza do horário. `diffusion.model_applicability`. `paths.load_dotenv`.
+  Pesos do SAM em modelos/. Notebook 02 com trechos, registro por quadro, ERA5 automático e parte C condicionada.
+- Testes: tests/test_entradas_e1.py (37). Suíte: 90 passaram. DEMO igual (K = 1,96; IoU 0,89/0,86/0,85).
+- ERA5 em Joinville 11 UTC: 0,99 m/s a 100 m (0,42 a 10 m), de ~180°, direção mal definida (dispersão 126°
+  entre células), tcc = 1, UR ~96%, camada limite ~290 m. Confirma pluma vertical: modelo de K não se aplica.
+
+Bloqueios:
+1. **Segmentação no vídeo de Joinville está errada**: YOLO (workflow Roboflow) detecta 7/30 quadros (23%) com caixas
+   que cobrem quase toda a parte de cima; nos 5 quadros do 1º trecho o SAM 2 segmenta o CÉU (pluma vira
+   buraco), com qualquer prompt testado (interior, centro, ponto acima da chaminé, + negativos). Medidas aparentes
+   desses quadros não valem. O workflow não aceita mudar o limiar de confiança.
+2. Coordenadas da chaminé e da câmera: usuário confere no Google Maps/Street View. Sem elas não há escala nem azimute.
+
 
 ### O que a E0 fez (23/11/2026)
 - `src/pluma/paths.py`: raiz do projeto (PLUMA_ROOT > pacote editável > subir a partir do cwd). Notebooks 02, 03
@@ -43,8 +67,11 @@ Próximo passo: **E1** (criar `config/exemplo.yaml` para o vídeo de Joinville).
   sintética é saturado e sem textura (só a turbulência de 8% nas bordas se move), então a mediana na máscara
   dá ~0. Já era assim antes (o código antigo não guardava a saída). Na E4: medir o fluxo só em pixels com
   textura/gradiente (ou nas bordas) e validar contra U·|sen Δ| no sintético.
-- Conflito a decidir com o usuário: CLAUDE.md diz chaves só por variável/Secrets; o plano (E5) cita
-  `config/chaves.py`, que existe COM a chave do CDS. Por ora só foi posto no .gitignore.
+
+### Decisões do usuário (23/11/2026, após a E0)
+- Chave do CDS fica em `config/chaves.py` (regra do CLAUDE.md), arquivo no .gitignore. ROBOFLOW_API_KEY por variável.
+- Colab é OPCIONAL: manter o que funciona, não investir mais (E8 = só docs + teste local; Colab só se precisar de GPU).
+- `notebooks/results/` apagada. Repositório git criado; commit d678f2c = E0.
 
 ## Situação do usuário
 Ainda NÃO há vídeo próprio, coordenadas da câmera/chaminé, azimute nem data/hora.

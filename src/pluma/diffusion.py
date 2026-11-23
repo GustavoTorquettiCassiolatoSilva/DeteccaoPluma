@@ -174,3 +174,23 @@ def K_equiv_briggs(x_m, U, stability="D"):
     """K equivalente (m²/s) de Briggs em x_m: (U/2) d(sigma_z²)/dx. Referência para o K medido."""
     x = np.asarray(x_m, float)
     return U / 2 * np.gradient(briggs_sigma_z(x, stability) ** 2, x)
+
+
+def model_applicability(U, sin_delta, axis_angle_deg, U_min=1.0, sin_min=0.26, angle_max=30.0):
+    """O modelo de pluma esbelta advectada pelo vento se aplica a este vídeo?
+
+    Exige: vento >= U_min (senão a pluma sobe na vertical, dominada pelo empuxo); vento não alinhado
+    com a visada (|sen Δ| >= sin_min); eixo principal da pluma na imagem perto da horizontal
+    (|ângulo| mediano <= angle_max). Devolve (aplica: bool, motivos: lista de textos).
+    Não aplicar = não calcular K por este modelo (um número sem sentido físico seria pior que nenhum).
+    """
+    motivos = []
+    if U is None or not np.isfinite(U) or U < U_min:
+        motivos.append(f"vento U = {U if U is None else round(float(U), 2)} m/s < {U_min} m/s: pluma dominada pelo empuxo, não pela advecção")
+    if sin_delta < sin_min:
+        motivos.append(f"|sen Δ| = {sin_delta:.2f} < {sin_min}: vento quase na linha de visada")
+    if axis_angle_deg is None or not np.isfinite(axis_angle_deg):
+        motivos.append("orientação do eixo da pluma indefinida")
+    elif abs(axis_angle_deg) > angle_max:
+        motivos.append(f"eixo da pluma a {round(float(axis_angle_deg))}° da horizontal (> {angle_max}°): pluma subindo, não deitada pelo vento")
+    return not motivos, motivos
