@@ -53,24 +53,24 @@ def dark_smoke_mask(frame_rgb, source_xy, raio_semente_px=12, margem_abaixo_px=0
     return largest_component(np.isin(lab, ids))
 
 
-def _clip(video, inicio, fim, destino, passo=1):
-    """Grava os quadros inicio, inicio+passo, ..., <= fim num mp4 temporário. Devolve os índices gravados."""
+def _clip(video, quadros, destino, fps_saida=10.0):
+    """Grava os `quadros` (lista de índices, em qualquer ordem, inclusive decrescente) num mp4 temporário."""
     cap = cv2.VideoCapture(str(video))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    cap.set(cv2.CAP_PROP_POS_FRAMES, int(inicio))
-    out, gravados = None, []
-    for i in range(int(inicio), int(fim) + 1):
+    lo, hi = min(quadros), max(quadros)
+    cap.set(cv2.CAP_PROP_POS_FRAMES, int(lo))
+    precisa, guardados = set(quadros), {}
+    for i in range(int(lo), int(hi) + 1):
         ok, bgr = cap.read()
         if not ok:
             break
-        if (i - int(inicio)) % passo:
-            continue
-        if out is None:
-            out = cv2.VideoWriter(str(destino), cv2.VideoWriter_fourcc(*"mp4v"), fps / passo, bgr.shape[1::-1])
-        out.write(bgr)
-        gravados.append(i)
+        if i in precisa:
+            guardados[i] = bgr
     cap.release()
-    if out is not None:
+    gravados = [q for q in quadros if q in guardados]
+    if gravados:
+        out = cv2.VideoWriter(str(destino), cv2.VideoWriter_fourcc(*"mp4v"), fps_saida, guardados[gravados[0]].shape[1::-1])
+        for q in gravados:
+            out.write(guardados[q])
         out.release()
     return gravados
 
@@ -78,18 +78,23 @@ def _clip(video, inicio, fim, destino, passo=1):
 def sam2_video_propagate(video, quadro_semente, quadro_fim, mascara_semente, pesos, imgsz=1024, passo=3):
     """SAM 2 em modo vídeo: máscara no quadro-semente, propagada até `quadro_fim` (inclusive).
 
-    passo: usa 1 a cada `passo` quadros (3 = 10 fps num vídeo de 30 fps; ~6,5 s por quadro na CPU).
-    Devolve {quadro: máscara}. A semente é a máscara de referência: avaliar só nos OUTROS quadros.
+    quadro_fim < quadro_semente = propaga PARA TRÁS (clipe em ordem reversa: o SAM 2 do ultralytics só anda
+    para frente). passo: 1 a cada `passo` quadros (3 = 10 fps num vídeo de 30 fps; ~6,5 s por quadro na CPU).
+    Devolve {quadro: máscara}, incluindo a semente. Avaliar só nos OUTROS quadros.
     """
     from ultralytics.models.sam import SAM2VideoPredictor
 
+    s, f = int(quadro_semente), int(quadro_fim)
+    quadros = list(range(s, f + 1, passo)) if f >= s else list(range(s, f - 1, -passo))
+    H, W = mascara_semente.shape
+    if len(quadros) == 1:
+        return {s: mascara_semente.astype(bool)}
     with tempfile.TemporaryDirectory() as tmp:
         clip = Path(tmp) / "trecho.mp4"
-        idx = _clip(video, quadro_semente, quadro_fim, clip, passo)
+        idx = _clip(video, quadros, clip)
         pred = SAM2VideoPredictor(overrides=dict(conf=0.25, task="segment", mode="predict", imgsz=imgsz,
                                                  model=str(pesos), save=False, verbose=False))
         out = {}
-        H, W = mascara_semente.shape
         for k, r in enumerate(pred(source=str(clip), masks=[mascara_semente.astype(np.uint8)], stream=True)):
             if r.masks is None or len(r.masks.data) == 0:
                 m = np.zeros((H, W), bool)
@@ -100,6 +105,17 @@ def sam2_video_propagate(video, quadro_semente, quadro_fim, mascara_semente, pes
                 m = m.astype(bool)
             out[idx[k]] = m
         assert len(out) == len(idx), (len(out), len(idx))
+    return out
+
+
+def sam2_video_bidirectional(video, quadro_semente, quadro_ini, quadro_fim, mascara_semente, pesos, passo=3, imgsz=1024):
+    """Propaga a semente para trás até `quadro_ini` e para frente até `quadro_fim` (a semente pode estar no meio)."""
+    out = {}
+    if quadro_ini < quadro_semente:
+        out.update(sam2_video_propagate(video, quadro_semente, quadro_ini, mascara_semente, pesos, imgsz, passo))
+    if quadro_fim > quadro_semente:
+        out.update(sam2_video_propagate(video, quadro_semente, quadro_fim, mascara_semente, pesos, imgsz, passo))
+    out[int(quadro_semente)] = mascara_semente.astype(bool)
     return out
 
 
@@ -131,3 +147,62 @@ class Sam3TextDetector:
         ys, xs = np.nonzero(m)
         conf = float(r.boxes.conf.max()) if r.boxes is not None and len(r.boxes) else float("nan")
         return Detection((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), conf, m)
+
+
+def process_segments_sam2video(path, trechos, sementes_por_trecho, results_dir, pesos, target_fps=5, passo=3,
+                               ident_params=None):
+    """Segmentação padrão: SAM 2 em modo vídeo, uma semente por trecho, propagada para trás e para frente.
+
+    sementes_por_trecho: lista (um por trecho) de dicts de sementes.escolher (quadro, mascara, fonte, ...).
+    Grava no MESMO formato do modo quadro a quadro (masks/f<quadro>.png + frames.jsonl + identidade.json),
+    então o resto do pipeline não muda. Devolve (df, pastas) como video.process_segments, com colunas extras
+    origem ("semente" ou "propagada"), fonte_semente e dist_semente (quadros, com sinal).
+    """
+    import hashlib
+    import json
+
+    import pandas as pd
+
+    from .video import cache_dir, cache_identity, sampled_indices
+
+    dfs, pastas = [], {}
+    for i, (tr, sem) in enumerate(zip(trechos, sementes_por_trecho)):
+        quadros, step = sampled_indices(path, target_fps, tr["t0_s"], tr["t1_s"])
+        if step % passo:
+            raise ValueError(f"passo do vídeo ({passo}) deve dividir o passo da análise ({step} quadros).")
+        s = int(sem["quadro"])
+        if s not in quadros:
+            raise ValueError(f"semente no quadro {s}, fora dos quadros analisados do trecho {i}.")
+        h_sem = hashlib.sha256(np.packbits(sem["mascara"]).tobytes()).hexdigest()[:12]
+        ident = cache_identity(path, fps_analise=target_fps, t0_s=tr["t0_s"], t1_s=tr["t1_s"], modo="sam2_video",
+                               passo=passo, pesos=Path(pesos).name, semente=dict(quadro=s, fonte=sem["fonte"], mascara=h_sem),
+                               **(ident_params or {}))
+        d = cache_dir(results_dir, ident)
+        cache, idf = d / "frames.jsonl", d / "identidade.json"
+        if cache.exists() and idf.exists() and json.loads(idf.read_text()) == ident:
+            df = pd.DataFrame([json.loads(x) for x in cache.read_text().splitlines()])
+        else:
+            (d / "masks").mkdir(parents=True, exist_ok=True)
+            for f in (d / "masks").glob("f*.png"):
+                f.unlink()
+            prop = sam2_video_bidirectional(path, s, quadros[0], quadros[-1], sem["mascara"], pesos, passo=passo)
+            fps = cv2.VideoCapture(str(path)).get(cv2.CAP_PROP_FPS) or 30.0
+            rows = []
+            for q in quadros:
+                m = prop.get(q)
+                row = dict(frame=q, t_s=round(q / fps, 4), detected=False, conf=None, box_area_px=0, mask_area_px=0,
+                           origem="semente" if q == s else "propagada", fonte_semente=sem["fonte"], dist_semente=q - s)
+                if m is not None and m.any():
+                    cv2.imwrite(str(d / "masks" / f"f{q:06d}.png"), m.astype(np.uint8) * 255)
+                    ys, xs = np.nonzero(m)
+                    row.update(detected=True, box_area_px=float((xs.max() - xs.min() + 1) * (ys.max() - ys.min() + 1)),
+                               mask_area_px=int(m.sum()))
+                rows.append(row)
+            df = pd.DataFrame(rows)
+            cache.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            idf.write_text(json.dumps(ident, indent=1, sort_keys=True))
+        fx, fy = tr.get("fonte_xy_px") or (np.nan, np.nan)
+        df = df.assign(trecho=i, zoom=float(tr.get("zoom", 1.0)), fonte_x=fx, fonte_y=fy)
+        pastas.update({int(f): d for f in df.frame})
+        dfs.append(df)
+    return pd.concat(dfs, ignore_index=True), pastas

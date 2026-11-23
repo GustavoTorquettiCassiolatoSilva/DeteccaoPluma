@@ -72,3 +72,41 @@ def figura(frames, refs, previsoes, caminho, tabela=None, cores=None):
     plt.tight_layout()
     fig.savefig(caminho, dpi=110, bbox_inches="tight")
     return fig
+
+
+def curva_distancia(video, refs, trecho_de, pesos, fps, passo=3, salvar_em=None):
+    """IoU em função da distância à semente: cada referência vira semente (propagação para trás e para
+    frente no trecho) e é avaliada nas outras referências do MESMO trecho.
+
+    refs: {quadro: máscara}; trecho_de(quadro) -> índice do trecho. Devolve tabela semente, alvo, trecho,
+    distancia_quadros (com sinal: + = para frente), distancia_s, IoU, precisao, recall, area_pct.
+    salvar_em: CSV regravado ao fim de CADA semente (a propagação é lenta na CPU; uma interrupção não perde
+    o que já foi feito). Sementes já presentes nesse CSV são puladas (retomada).
+    """
+    from .metodos_seg import sam2_video_bidirectional
+
+    from pathlib import Path
+
+    rows, feitas = [], set()
+    if salvar_em is not None and Path(salvar_em).exists():
+        antigo = pd.read_csv(salvar_em)
+        rows, feitas = antigo.to_dict("records"), set(antigo.semente)
+    por_trecho = {}
+    for q in refs:
+        por_trecho.setdefault(trecho_de(q), []).append(q)
+    for tr, qs in sorted(por_trecho.items()):
+        qs = sorted(qs)
+        for s in qs:
+            if s in feitas:
+                continue
+            prop = sam2_video_bidirectional(video, s, qs[0], qs[-1], refs[s], pesos, passo=passo)
+            for a in qs:
+                if a == s:
+                    continue
+                m = prop.get(a)
+                m = np.zeros_like(refs[a]) if m is None else m
+                rows.append(dict(semente=s, alvo=a, trecho=tr, distancia_quadros=a - s, distancia_s=(a - s) / fps,
+                                 **mask_scores(m, refs[a]), area_pct=100 * m.mean()))
+            if salvar_em is not None:
+                pd.DataFrame(rows).to_csv(salvar_em, index=False)
+    return pd.DataFrame(rows)

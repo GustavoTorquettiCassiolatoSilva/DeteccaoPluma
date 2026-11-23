@@ -6,7 +6,7 @@ atualize a seção "Estado" ao fim de cada etapa.
 
 ## Estado
 - [x] E0 Base corrigida (23/11/2026)
-- [~] E1 Caso de exemplo + entradas geográficas (código pronto; faltam coordenadas e máscaras válidas, ver abaixo)
+- [x] E1 Caso de exemplo + entradas geográficas (23/11/2026; coordenadas do usuário; segmentação resolvida na E2)
 - [~] E2 Várias plumas e rastreio (adiantado: comparação de segmentação no notebook 05, aguardando anotações)
 - [ ] E3 Vídeo de saída com sobreposição
 - [ ] E4 Movimento
@@ -15,8 +15,30 @@ atualize a seção "Estado" ao fim de cada etapa.
 - [ ] E7 Mapa folium
 - [ ] E8 Documentação (Colab opcional)
 
-Próximo passo: semente automática do SAM 2 vídeo (SAM 3 texto -> detecção no 1º quadro do trecho -> 1 a 3
-cliques), queda do IoU com a distância à semente e avaliação de re-semear. Coordenadas: aguardando o usuário.
+Próximo passo: plano da E2 restante (várias plumas com ID), a apresentar ao usuário antes de começar.
+
+### Estado em 23/11/2026 (fim do dia)
+- **Segmentação padrão = SAM 2 em modo vídeo** (`segmentacao.modo: video`), semente por trecho propagada para trás e
+  para frente (`metodos_seg.process_segments_sam2video`). Semente (`pluma.sementes`): SAM 3 texto -> detecção no 1º quadro
+  analisado do trecho -> cliques (`data/sementes/<vídeo>/f<quadro>.json`). Sementes automáticas validadas por área máxima e
+  cobertura logo acima da chaminé, ambas na config (`semente_area_max` 0,35; `semente_cobertura_min` 0,3; `semente_raio_px` 8).
+  Cada tentativa vai para o registro. 1 a 3 cliques não bastam em fumaça difusa (IoU 0,13-0,42); usuário manteve as cópias dos
+  seus cliques completos dos quadros 0 e 378 em data/sementes/joinville_ure_2025-11-24/.
+- **IoU × distância à semente**: results/comparacao_segmentacao/distancia-20261123T160744Z (tabela em docs/metodologia.md).
+  Recomendação: semear no MEIO do trecho (média 0,80 contra 0,73 no início, sem clique a mais); re-semear em intervalo fixo
+  não se justifica para trechos de poucos segundos (ganho de 0,09 num quadro, custo de cliques); para trechos longos,
+  re-semear quando houver semente automática válida ou alarme de qualidade (dados insuficientes para fixar o intervalo).
+  O experimento levou 57 min na CPU (~8 a 44 s por quadro, conforme a carga da máquina); agora grava cada semente ao terminar.
+- **Coordenadas de Joinville** (usuário, Google Maps/Street View, imagem de mar/2025): chaminé -26,2434/-48,8969 ±20 m;
+  câmera -26,2439/-48,8972 ±25 m; 63 m, rumo 28°. Incerteza por Monte Carlo (`geometry.position_monte_carlo`, ±r = erro
+  radial de 1σ): eixo da câmera 24° ± 23°; escala 0,108 m/px, σ(log) 49%, IC95 0,037-0,25.
+- Notebook 02 com Joinville em modo vídeo (pluma-20261123T171454Z; cópia executada em results/pluma-20261123T171454Z/
+  02_joinville_executado.ipynb): máscara em 30/30 quadros (antes 23%); sementes = cliques (SAM 3 sem pesos, detecção vazia
+  nos quadros 0 e 372); IoU fora das sementes 0,806 (48: 0,77; 96: 0,69; 420: 0,96); área ~390 m² (ordem de grandeza);
+  U = 0,92 m/s, direção do vento mal definida (126°): K não calculado. A validação do notebook 02 agora exclui os
+  quadros-semente da média.
+- Testes: 103 passaram. DEMO igual (K = 1,96; IoU 0,89/0,86/0,85).
+- Pendente: SAM 3 (pesos), vídeo de saída (E3), movimento com câmera na mão (E4).
 
 **Decisão (23/11/2026, usuário): SAM 2 em modo vídeo é o padrão.** Notebook 05 (seg-20261123T154058Z), IoU médio
 nos quadros 48/96/420: SAM 2 vídeo 0,806 (48: 0,77; 96: 0,69; 420: 0,96); limiar 0,36; YOLO + SAM 2 0,237.

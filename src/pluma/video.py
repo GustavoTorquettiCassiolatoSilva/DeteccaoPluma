@@ -194,3 +194,13 @@ def process_segments(path, trechos, detector, results_dir, segmenter=None, targe
         pastas.update({int(f): d for f in df.frame})
         dfs.append(df)
     return pd.concat(dfs, ignore_index=True), pastas
+
+
+def sampled_indices(path, target_fps=None, t0=0.0, t1=None):
+    """Índices dos quadros que iter_frames(path, target_fps, t0, t1) devolveria, sem decodificar o vídeo."""
+    cap = cv2.VideoCapture(str(path))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    cap.release()
+    step = max(1, int(round(fps / target_fps))) if target_fps else 1
+    return [i for i in range(0, n, step) if i / fps >= t0 and (t1 is None or i / fps <= t1)], step

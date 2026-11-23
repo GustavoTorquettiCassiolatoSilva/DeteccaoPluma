@@ -77,6 +77,14 @@ PADRAO = {
     },
     "segmentacao": {
         "segmentador": "sam2",             # "sam2" ou "nenhum" (usa a máscara do detector ou a caixa)
+        "modo": "video",                   # "video" (PADRÃO: semente + propagação do SAM 2 no trecho) ou "quadro"
+        "passo_video": 3,                  # SAM 2 vídeo usa 1 a cada N quadros (deve dividir o passo da análise)
+        "sementes": ["sam3_texto", "deteccao", "cliques"],   # ordem das fontes de semente (ver pluma.sementes)
+        "sementes_dir": None,              # cliques de semente (f<quadro>.json); null = data/sementes/<nome do vídeo>
+        "semente_area_max": 0.35,          # semente automática maior que isso (fração do quadro) = céu: rejeitada
+                                           # (vídeo de perto: a pluma pode passar de 35%; aumentar aqui)
+        "semente_cobertura_min": 0.3,      # fração mínima coberta da região logo acima da chaminé (0 = desliga)
+        "semente_raio_px": 8.0,            # raio dessa região (px no 1º trecho; escala com o zoom)
         "pesos_sam": "sam2.1_b.pt",
         "prompt": "interior",              # "interior", "centro" ou "caixa" (ver segmentation.segment_in_box)
         "pesos_sam3": "sam3.pt",           # SAM 3 (huggingface.co/facebook/sam3), em modelos/
@@ -105,8 +113,10 @@ _ESCOLHAS = {
     ("segmentacao", "segmentador"): ("sam2", "nenhum"),
     ("segmentacao", "prompt"): ("interior", "centro", "caixa"),
     ("segmentacao", "pos_processamento"): ("none", "largest", "full"),
+    ("segmentacao", "modo"): ("video", "quadro"),
 }
 _CAMINHOS = (("video", "arquivo"), ("vento", "era5_arquivo"), ("vento", "era5_dir"), ("analise", "referencia_dir"),
+             ("segmentacao", "sementes_dir"),
              ("deteccao", "pesos_yolo"))
 
 
@@ -172,6 +182,13 @@ def validar(cfg):
     dec = cfg["camera"]["declinacao_graus"]
     if isinstance(dec, str) and dec != "wmm":
         raise ConfigError("camera.declinacao_graus: número (leste positivo), \"wmm\" ou null.")
+    ruins = set(cfg["segmentacao"]["sementes"]) - {"sam3_texto", "deteccao", "cliques"}
+    if ruins or not cfg["segmentacao"]["sementes"]:
+        raise ConfigError(f"segmentacao.sementes: fontes inválidas {sorted(ruins)}; use sam3_texto, deteccao, cliques.")
+    if not 0 < float(cfg["segmentacao"]["semente_area_max"]) <= 1 or not 0 <= float(cfg["segmentacao"]["semente_cobertura_min"]) <= 1:
+        raise ConfigError("segmentacao.semente_area_max deve estar em (0, 1] e semente_cobertura_min em [0, 1].")
+    if float(cfg["segmentacao"]["semente_raio_px"]) <= 0:
+        raise ConfigError("segmentacao.semente_raio_px deve ser positivo.")
     if not isinstance(cfg["metadados"]["hipoteses"], list):
         raise ConfigError("metadados.hipoteses deve ser uma lista de textos.")
     if cfg["modo"] == "video" and not cfg["video"]["arquivo"]:

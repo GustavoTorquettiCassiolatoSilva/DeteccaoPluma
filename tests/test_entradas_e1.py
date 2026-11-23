@@ -64,7 +64,10 @@ def test_geometria_por_rumo_da_chamine_e_por_bussola():
     assert g["dist_m"] == pytest.approx(300, rel=1e-3) and g["azimute_verdadeiro"] == pytest.approx(0, abs=0.01)
     assert g["hfov_graus"] == pytest.approx(geo.hfov_from_equiv_focal(26, (480, 848)), rel=1e-6)
     assert g["mpp"] == pytest.approx(geo.mpp_from_fov(300, g["hfov_graus"], 480))
-    assert g["rel_mpp"] == pytest.approx(np.hypot(0.3, 30 / 300)) and g["sigma_azimute_graus"] == pytest.approx(np.degrees(np.arctan(0.1)))
+    # 30 m de raio (1σ radial) a 300 m: ~21 m por eixo -> rumo ~4°, distância ~7%; escala soma os 30% do campo de visão
+    assert g["sigma_azimute_graus"] == pytest.approx(np.degrees(np.arctan(30 / np.sqrt(2) / 300)), rel=0.05)
+    assert g["rel_mpp"] == pytest.approx(np.hypot(0.3, 30 / np.sqrt(2) / 300), rel=0.05)
+    assert "monte_carlo" in g and g["mpp_ic95"][0] < g["mpp"] < g["mpp_ic95"][1]
     assert not g["avisos"]
     bus = dict(cam, azimute_graus="20° magnético", declinacao_graus="wmm")
     g2 = geo.camera_geometry(bus, ch, 480, 848, (240, 400), when_local=datetime(2025, 11, 24, 8))
@@ -237,3 +240,18 @@ def test_dotenv(tmp_path, monkeypatch):
     assert os.environ["PLUMA_TESTE_A"] == "1" and os.environ["PLUMA_TESTE_B"] == "já definida"
     monkeypatch.delenv("PLUMA_TESTE_A")
     assert paths.load_dotenv(tmp_path / "nao_existe") == []
+
+
+def test_monte_carlo_das_posicoes_joinville():
+    cam = dict(lat=-26.2439, lon=-48.8972, incerteza_posicao_m=25)
+    ch = dict(lat=-26.2434, lon=-48.8969, incerteza_posicao_m=20)
+    hf = geo.hfov_from_equiv_focal(26, (480, 848))
+    r = geo.position_monte_carlo(cam, ch, 480, hf, source_x=282, rel_escala=0.0)
+    assert r["rumo"]["mediana"] == pytest.approx(28.3, abs=1.5) and 18 < r["rumo"]["sigma"] < 30   # "da ordem de ±25°"
+    assert r["eixo_camera"]["mediana"] == pytest.approx(geo.axis_bearing_from_target(28.3, 282, 480, hf), abs=1.5)
+    lo, hi = r["distancia_m"]["ic95"]
+    assert lo < 63.1 < hi and r["distancia_m"]["mediana"] > 63.1   # ruído de posição puxa a distância para cima
+    # longe (erro pequeno perto da distância): Monte Carlo ~ linearização
+    longe = geo.position_monte_carlo(dict(cam, incerteza_posicao_m=5), dict(lat=-26.20, lon=-48.8969, incerteza_posicao_m=0), 480, hf)
+    d = geo.haversine_m(-26.2439, -48.8972, -26.20, -48.8969)
+    assert longe["rumo"]["sigma"] == pytest.approx(np.degrees(5 / np.sqrt(2) / d), rel=0.05)

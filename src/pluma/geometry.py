@@ -200,8 +200,68 @@ def camera_geometry(cam, ch, width_px, height_px, source_xy=None, when_local=Non
         rel_d = sig_pos / out["dist_m"] if sig_pos else 0.0
         out["rel_mpp"] = math.hypot(rel_escala, rel_d)
         F["escala"] = f"distância x campo de visão (incerteza: {rel_escala:.0%} campo de visão/recorte, {rel_d:.0%} distância)"
+    # incerteza das posições por Monte Carlo (a linearização falha quando o erro é da ordem da distância)
+    if tem_gps and sig_pos and not ch.get("distancia_camera_m"):
+        mc = position_monte_carlo(cam, ch, width_px, out["hfov_graus"], None if source_xy is None else source_xy[0], rel_escala)
+        out["monte_carlo"] = mc
+        if cam.get("azimute_graus") == "rumo_chamine" and "eixo_camera" in mc:
+            out["sigma_azimute_graus"] = mc["eixo_camera"]["sigma"]
+            F["sigma_azimute"] = "Monte Carlo das posições (câmera e chaminé)"
+        if F.get("escala", "").startswith("distância") and "mpp" in mc:
+            out["rel_mpp"] = mc["mpp"]["sigma_rel"]
+            out["mpp_ic95"] = mc["mpp"]["ic95"]
+            F["escala"] = (f"distância x campo de visão; incerteza por Monte Carlo das posições + {rel_escala:.0%} de campo de "
+                           f"visão/recorte: σ(log) = {mc['mpp']['sigma_rel']:.0%}, IC95 {mc['mpp']['ic95'][0]:.3f}-{mc['mpp']['ic95'][1]:.3f} m/px")
+        if mc["distancia_m"]["sigma_rel"] > 0.25:
+            A.append(f"posições incertas para a distância ({out['dist_m']:.0f} m): azimute ±{mc['rumo']['sigma']:.0f}° e escala "
+                     f"±{mc['distancia_m']['sigma_rel']:.0%} só pela posição; medidas em metros são ordem de grandeza.")
     if out["dist_m"] and out["hfov_graus"] and out["azimute_verdadeiro"] is not None and tem_gps:
         if abs(float(wrap180(out.get("rumo_chamine", initial_bearing(cam["lat"], cam["lon"], ch["lat"], ch["lon"]))
                                - out["azimute_verdadeiro"]))) > out["hfov_graus"] / 2:
             A.append("o rumo câmera->chaminé está fora do campo de visão: revisar azimute, declinação ou coordenadas.")
+    return out
+
+
+def position_monte_carlo(cam, ch, width_px, hfov_deg, source_x=None, rel_escala=0.0, n=20000, seed=0):
+    """Propaga a incerteza das POSIÇÕES (câmera e chaminé) por Monte Carlo para rumo, eixo da câmera,
+    distância e escala m/px (necessário quando a incerteza é da ordem da distância e a linearização falha).
+
+    "±r m" é lido como raio de 1σ (erro radial RMS = r): desvio r/√2 em cada eixo (norte e leste), a leitura
+    usual de uma posição marcada no mapa. A escala ainda leva um fator multiplicativo do campo de visão/recorte,
+    lognormal com desvio relativo `rel_escala`. Devolve dict com mediana, desvio (circular para ângulos)
+    e intervalo de 95% de cada grandeza, e a fração de sorteios com distância < 10 m.
+    """
+    rng = np.random.default_rng(seed)
+    k_lat = 111_195.0
+    k_lon = k_lat * math.cos(math.radians(cam["lat"]))
+    sc = float(cam.get("incerteza_posicao_m") or 0.0) / math.sqrt(2)
+    ss = float(ch.get("incerteza_posicao_m") or 0.0) / math.sqrt(2)
+    # deslocamento chaminé - câmera em metros (leste, norte), mais o ruído das duas posições
+    e0, n0 = (ch["lon"] - cam["lon"]) * k_lon, (ch["lat"] - cam["lat"]) * k_lat
+    e = e0 + rng.normal(0, sc, n) + rng.normal(0, ss, n)    # ruído da câmera e da chaminé (independentes)
+    nn = n0 + rng.normal(0, sc, n) + rng.normal(0, ss, n)
+    d = np.hypot(e, nn)
+    rumo = np.degrees(np.arctan2(e, nn)) % 360
+    out = dict(n=n, frac_dist_menor_10m=float((d < 10).mean()))
+
+    def circ(a):
+        r = np.radians(a)
+        m = math.degrees(math.atan2(np.sin(r).mean(), np.cos(r).mean())) % 360
+        dev = (a - m + 180) % 360 - 180
+        return dict(mediana=float((m + np.median(dev)) % 360), sigma=float(np.std(dev)),
+                    ic95=(float((m + np.percentile(dev, 2.5)) % 360), float((m + np.percentile(dev, 97.5)) % 360)))
+
+    def lin(x):  # sigma_rel = desvio do log (≈ desvio relativo quando pequeno; soma em quadratura em produtos)
+        x = x[x > 0]
+        return dict(mediana=float(np.median(x)), sigma_rel=float(np.std(np.log(x))),
+                    ic95=(float(np.percentile(x, 2.5)), float(np.percentile(x, 97.5))))
+
+    out["rumo"] = circ(rumo)
+    out["distancia_m"] = lin(d)
+    if hfov_deg:
+        if source_x is not None:
+            off = math.degrees(math.atan((source_x - width_px / 2) / (width_px / 2) * math.tan(math.radians(hfov_deg) / 2)))
+            out["eixo_camera"] = circ((rumo - off) % 360)
+        fator = np.exp(rng.normal(0, rel_escala, n)) if rel_escala else 1.0
+        out["mpp"] = lin(2 * d * math.tan(math.radians(hfov_deg) / 2) / width_px * fator)
     return out

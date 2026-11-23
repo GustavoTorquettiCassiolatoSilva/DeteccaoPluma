@@ -25,20 +25,21 @@ metadados:
     - "O vídeo pode ter sido recortado e/ou reduzido pela emissora (480x848 é a versão do YouTube). Se houve recorte, o campo de visão real é MENOR que o suposto e a escala m/px está superestimada (m/px real = estimado / fator de recorte)."
     - "Campo de visão: lente principal de celular, focal equivalente ~26 mm, sem zoom no 1º trecho; quadro = sensor inteiro na proporção 9:16."
     - "Escala no plano vertical que passa pela chaminé (perpendicular à visada); fumaça mais perto ou mais longe que a chaminé tem escala diferente."
-    - "Posição da câmera deduzida dos marcos visíveis (estrada de cascalho, cerca, portão, placa da URE): A CONFIRMAR."
+    - "Coordenadas da câmera e da chaminé estimadas pelo usuário no Google Maps/Street View (imagem de mar/2025), não medidas no local. A câmera está a ~63 m da chaminé com incerteza de posição da mesma ordem (20-25 m): rumo câmera->chaminé ±~23° e distância ±~38% (Monte Carlo, geometry.position_monte_carlo). Medidas em metros são ordem de grandeza."
+    - "Distância horizontal câmera->chaminé usada como distância ao plano da pluma; a diferença de altura (câmera no pé da rampa, topo da chaminé acima do galpão) não é corrigida."
 
 camera:
-  lat: null                     # A CONFIRMAR no Street View: pé da estrada de cascalho que sobe até o portão
-  lon: null
-  incerteza_posicao_m: 30       # posição deduzida pelos marcos
+  lat: -26.2439                 # usuário, Google Maps/Street View (imagem de mar/2025), 23/11/2026:
+  lon: -48.8972                 #   pé da rampa de cascalho na Rua dos Bororós
+  incerteza_posicao_m: 25       # ±25 m (lido como erro radial de 1σ: ~18 m em cada eixo)
   azimute_graus: rumo_chamine   # sem bússola: rumo câmera->chaminé, corrigido pela coluna da chaminé no quadro
   hfov_graus: null
   focal_equiv_mm: 26            # hipótese (ver metadados.hipoteses)
 
 chamine:
-  lat: -26.2481                 # PROVISÓRIO: ponto da Rua dos Bororós no CEP 89239-290 (OpenStreetMap/Nominatim)
-  lon: -48.9045                 # A CONFIRMAR: topo da chaminé da URE no Google Maps
-  incerteza_posicao_m: 1000     # até confirmar (basta para o ERA5: grade de ~28 km)
+  lat: -26.2434                 # usuário, Google Maps (imagem de mar/2025), 23/11/2026: chaminé da URE
+  lon: -48.8969                 # distância à câmera ≈ 63 m; rumo câmera->chaminé ≈ 28° (norte verdadeiro)
+  incerteza_posicao_m: 20       # ±20 m (erro radial de 1σ)
   topo_xy_px: [282, 450]        # medido no quadro 0 (chaminé com ~9 px de largura); no 2º trecho vem do zoom medido
   altura_m: null
   altura_px: null
@@ -56,8 +57,12 @@ deteccao:
 segmentacao:
   segmentador: sam2
   pesos_sam: sam2.1_b.pt        # em modelos/ (baixado na 1ª vez)
-  prompt: interior
+  prompt: interior              # só para a semente por detecção
   pos_processamento: largest
+  modo: video                   # padrão: semente + propagação do SAM 2 em cada trecho
+  passo_video: 3                # 10 fps (o passo da análise a 5 fps é 6 quadros)
+  sementes: [sam3_texto, deteccao, cliques]
+  sementes_dir: data/sementes/joinville_ure_2025-11-24
 
 analise:
   incerteza_rel_escala: 0.30    # campo de visão/recorte desconhecidos (a parte da distância é somada à parte)

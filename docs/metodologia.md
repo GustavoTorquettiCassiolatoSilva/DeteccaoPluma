@@ -23,6 +23,7 @@ Conferência: $u>0,v=0$ → sopra **para leste** (90°), vem de 270°. O ERA5 fo
 - **Sem bússola** (`azimute_graus: rumo_chamine`): com as coordenadas da câmera e da chaminé, o eixo da câmera é o rumo câmera→chaminé corrigido pela coluna da chaminé no quadro (câmera pinhole: $\theta_{eixo}=\theta_{alvo}-\arctan[(x-W/2)/(W/2)\cdot\tan(\mathrm{HFOV}/2)]$). Dá norte verdadeiro direto; σ do azimute ≈ arctan(σ_posição/distância).
 - **Câmera na mão** (`pluma.camera`): o movimento é medido no fundo fixo (SIFT + RANSAC, similaridade = escala, rotação e translação, na parte de baixo do quadro, longe da fumaça). Só entram **trechos sem zoom**. O zoom de cada trecho em relação ao 1º corrige a escala (m/px do trecho = m/px do 1º ÷ zoom). Mesmo nos trechos "parados" a câmera escorrega: **cada quadro** é registrado no 1º para saber onde está o topo da chaminé (em Joinville a chaminé anda até 63 px em 4 s). Quadros fora dos trechos ficam registrados como descartados.
 - **Escala por campo de visão:** m/px = 2·d·tan(HFOV/2)/W, com d = distância câmera→chaminé (horizontal) e HFOV da focal equivalente. Vale no plano vertical da chaminé. Incerteza = campo de visão/recorte (config, 30% no exemplo) ⊕ σ_posição/d.
+- **Incerteza das posições por Monte Carlo** (`geometry.position_monte_carlo`, usada por `camera_geometry`): quando câmera e chaminé estão próximas, o erro de posição é da ordem da distância e a linearização (σ_rumo ≈ σ/d) falha. A distância não pode ficar negativa, e o ruído a puxa para cima. Sorteiam-se as duas posições ("±r m" lido como erro radial de 1σ, r/√2 por eixo). Saem a mediana, o σ (circular para ângulos; do logaritmo para distância e escala) e o IC95 do rumo, do eixo da câmera, da distância e da escala; o fator de campo de visão/recorte entra como lognormal. Joinville (câmera ±25 m, chaminé ±20 m, 63 m): rumo 28° ± 23°, eixo da câmera 24° ± 23°, distância σ(log) 38%, escala 0,108 m/px com σ(log) 49% e IC95 0,037–0,25 m/px.
 - **Hipótese de recorte (vídeo de emissora):** se o vídeo foi recortado por um fator c ≥ 1, o HFOV real é ~HFOV/c e a escala real é m/px/c: o erro é **assimétrico** (a escala só pode estar superestimada). Registrado em `metadados.hipoteses`.
 - **Horário incerto:** o vento ERA5 é lido em t e em t ± incerteza; a meia-faixa de velocidade e direção entra nas incertezas (`wind.wind_from_config`).
 
@@ -47,6 +48,30 @@ Métodos comparados pelo IoU nos mesmos quadros (`pluma.comparacao`, `pluma.meto
 - Limiar de escurecimento (Otsu acima do topo da chaminé, componente ligado a ela): só referência. Supõe fumaça mais escura que o céu, o que falha em pluma branca de vapor. **A máscara é uma proposta a revisar**: validar com máscaras manuais (`data/referencia/`). O SAM 2 não é re-treinado; o YOLO é treinado no notebook 04.
 
 No notebook 01 (uma imagem) as variantes simples e elaboradas ficaram entre IoU 0,83 e 0,85, e a limpeza por brilho/morfologia piorou as boas. Ela supõe fumaça mais escura que o céu, o que falha em plumas brancas; por isso não foi portada.
+
+### Segmentação padrão: SAM 2 em modo vídeo com semente (decisão de 23/11/2026)
+
+Em cada trecho com a câmera parada, uma **semente** (máscara num quadro analisado) é propagada para trás e para frente pelo SAM 2 com memória temporal (`metodos_seg.process_segments_sam2video`). O SAM 2 do ultralytics só anda para frente; a propagação para trás usa o clipe em ordem reversa. Passo de 3 quadros (10 fps), que divide o passo da análise (6 quadros a 5 fps).
+
+**Fonte da semente**, nesta ordem (`pluma.sementes`); cada tentativa fica no registro com o motivo:
+1. SAM 3 com texto "smoke" no 1º quadro analisado do trecho, se houver os pesos;
+2. detector da config (YOLO) + SAM 2 no 1º quadro analisado do trecho;
+3. cliques salvos (`data/sementes/<vídeo>/f<quadro>.json`), em qualquer quadro analisado do trecho.
+
+**Validação das sementes automáticas.** Fica só o componente ligado à chaminé. A semente é rejeitada se cobrir mais de 35% do quadro (céu) ou se não cobrir ao menos 30% de um disco logo acima do topo da chaminé (raio 8 px × zoom). Os dois critérios são independentes. Nas máscaras "céu" do YOLO + SAM 2 em Joinville, a área foi de 38–41% e a cobertura da chaminé de 0% no 1º trecho (a pluma era o buraco). As 5 referências anotadas passam nos dois.
+
+**Cliques:** com 1 a 3 cliques positivos a semente ficou fraca no 1º trecho de Joinville (IoU 0,13–0,42 contra a referência anotada com 5–8 cliques). Só no trecho com zoom 3 cliques bastaram (0,97). Recomendação: começar com 1 a 3 e acrescentar até a máscara cobrir a fumaça. A semente por cliques é aceita mesmo se a validação reclamar (é decisão humana), mas o motivo fica registrado.
+
+**Distância à semente e re-semear** (Joinville, `comparacao.curva_distancia`, distancia-20261123T160744Z). Cada quadro anotado serviu de semente e foi avaliado nos outros do mesmo trecho (8 pares, propagação para trás e para frente, passo de 3 quadros):
+
+| semente → alvo | distância | IoU |
+|---|---|---|
+| 0 → 48 / 0 → 96 | +1,6 s / +3,2 s | 0,77 / 0,69 |
+| 48 → 0 / 48 → 96 | −1,6 s / +1,6 s | 0,81 / 0,78 |
+| 96 → 0 / 96 → 48 | −3,2 s / −1,6 s | 0,83 / 0,72 |
+| 378 → 420 / 420 → 378 | ±1,4 s | 0,96 / 0,95 |
+
+No 1º trecho a média cai pouco entre 1,6 s e 3,2 s (0,77 → 0,76). O que domina é a **dificuldade do trecho**: zoom 1× e fumaça difusa dão ~0,77; zoom 1,7× dá ~0,95. A queda maior aparece já no 1º 1,6 s. Mesma distância, sentido oposto: 0 → 96 = 0,69 e 96 → 0 = 0,83. A qualidade depende do quadro-semente e do quadro-alvo, não só da distância. A propagação para trás (clipe reverso) funciona tão bem quanto para frente. Re-semear no quadro 48 subiu o quadro 96 de 0,69 para 0,78. Semear no **meio** do trecho deu a melhor média (0,80, contra 0,73 semeando no início), sem clique a mais. Limites: 8 pares, 1 vídeo, trechos ≤ 4 s, referências também do SAM 2.
 
 ## 4. Medidas aparentes (parte A)
 

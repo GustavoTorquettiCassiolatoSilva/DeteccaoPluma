@@ -91,7 +91,8 @@ def test_clipe_com_passo(tmp_path):
     for i in range(30):
         w.write(np.full((24, 32, 3), i * 8, np.uint8))
     w.release()
-    assert ms._clip(src, 4, 16, tmp_path / "c.mp4", passo=3) == [4, 7, 10, 13, 16]
+    assert ms._clip(src, [4, 7, 10, 13, 16], tmp_path / "c.mp4") == [4, 7, 10, 13, 16]
+    assert ms._clip(src, [16, 13, 10], tmp_path / "r.mp4") == [16, 13, 10]
     cap = cv2.VideoCapture(str(tmp_path / "c.mp4"))
     assert int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) == 5 and cap.get(cv2.CAP_PROP_FPS) == pytest.approx(10)
 
