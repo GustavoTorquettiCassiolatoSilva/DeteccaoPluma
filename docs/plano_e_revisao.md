@@ -25,7 +25,23 @@ atualize a seção "Estado" ao fim de cada etapa.
    marcados como descartados).
 3. Ordem das etapas: E4+E5 -> E3b -> E5b -> E5c -> E6 -> E7 -> E8 (detalhes em "Plano").
 
-Próximo passo: plano da E4 + E5 (aguardando aprovação). Pendente fora das etapas: pesos do SAM 3 (`modelos/sam3.pt`,
+Próximo passo: E4 + E5 em andamento (plano aprovado em 23/11/2026; commit ao fim de cada parte, E4 e depois E5,
+porque o computador do usuário está instável).
+
+### Decisões do usuário para a E4 + E5 (23/11/2026)
+1. Descontar o deslizamento da câmera subtraindo do vetor de fluxo o deslocamento do topo da chaminé já medido pelo
+   registro (não é estabilização: a imagem não é deformada).
+2. Testar no DEMO os dois intervalos de par do fluxo (pares curtos ~0,1 s a partir de cada quadro analisado x quadros
+   analisados consecutivos) e ficar com o que acertar melhor U·|sen Δ| = 2,6 m/s; registrar a comparação.
+3. Entre trechos: média ponderada pelo inverso da variância + teste de compatibilidade.
+4. Vento observado: arquivo anual do INMET (guardar só a estação de Joinville em data/inmet/) e METAR do aeroporto SBJV
+   como complemento.
+5. Vídeo de saída: uma seta por pluma.
+Restante do plano (aprovado): trechos como janelas independentes (sem reta nem interpolação entre trechos; só comparação
+de dois momentos); fluxo só em pixels com textura e com teste ida e volta; 2º estimador por Lucas-Kanade; subida por
+faixa de altura; ERA5 das horas 10, 11 e 12 UTC; verificação de direção por trecho. Critério de aceite: DEMO com erro
+< 20% em relação a 2,6 m/s.
+ Pendente fora das etapas: pesos do SAM 3 (`modelos/sam3.pt`,
 com o usuário); código de super-resolução da professora (E5b).
 
 ### Fechamento da E3 (23/11/2026)
