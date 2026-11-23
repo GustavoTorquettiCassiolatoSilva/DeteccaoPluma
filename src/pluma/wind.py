@@ -149,3 +149,27 @@ def wind_from_config(vento: dict, lat=None, lon=None, when_utc: datetime | None 
         raise ValueError("Informe o vento: vento.fonte = era5 com era5_arquivo, ou u_m_s e v_m_s.")
     return dict(fonte="manual", u=float(vento["u_m_s"]), v=float(vento["v_m_s"]), z_ref=float(vento["altura_ref_m"]),
                 rel_u=rel, sig_dir=0.0, t2m_C=None, d2m_C=None, era5=None, when_utc=when_utc, faixa_horario=None)
+
+
+def era5_horas(src, lat, lon, horas_utc):
+    """ERA5 em cada hora pedida (UTC, sem interpolar no tempo se a hora é da grade) no ponto (lat, lon).
+    Devolve (tabela, resumo): tabela com velocidade e direção (de onde vem / para onde vai) a 10 m e 100 m, camada limite,
+    nuvens e temperatura; resumo com a faixa de velocidade a 100 m e a 10 m e a dispersão da direção entre as horas
+    (incerteza do horário 'por volta das 8h' = ±1 h)."""
+    import pandas as pd
+
+    rows = []
+    for h in horas_utc:
+        e = load_era5_point(src, lat, lon, h)
+        rows.append(dict(hora_utc=h, vel10=e.get("speed10"), de10=e.get("dir_from10"), para10=e.get("dir_to10"),
+                         vel100=e.get("speed100"), de100=e.get("dir_from100"), para100=e.get("dir_to100"),
+                         blh_m=e.get("blh"), tcc=e.get("tcc"), t2m_C=e.get("t2m_C"),
+                         dispersao_celulas_100_deg=e.get("dir_to100_dispersao_deg")))
+    tab = pd.DataFrame(rows)
+    res = {}
+    for n in ("10", "100"):
+        v, d = tab[f"vel{n}"].dropna(), tab[f"para{n}"].dropna()
+        if len(v):
+            res[f"vel{n}_faixa"] = (float(v.min()), float(v.max()))
+            res[f"dir{n}_dispersao_deg"] = _circ_spread(d.values) if len(d) > 1 else 0.0
+    return tab, res

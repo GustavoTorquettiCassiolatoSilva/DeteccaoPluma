@@ -70,6 +70,10 @@ PADRAO = {
         "u_m_s": None, "v_m_s": None,      # manual: u (leste) e v (norte), convenção "para onde vai"
         "altura_ref_m": 10.0,
         "incerteza_rel": 0.30,             # o ERA5 é média de ~28 km
+        "inmet_estacao": None,             # código da estação automática do INMET para comparar (ex.: "A851"); null = não compara
+        "inmet_dir": "data/inmet",         # guarda só o CSV da estação (o ZIP anual é apagado)
+        "metar_estacao": None,             # aeroporto (ICAO) para comparar pelo METAR (ex.: "SBJV"); null = não compara
+        "metar_dir": "data/metar",
     },
     "ambiente": {"temperatura_C": None, "orvalho_C": None},
     "deteccao": {
@@ -151,7 +155,8 @@ _ESCOLHAS = {
     ("segmentacao", "modo"): ("video", "quadro"),
     ("segmentacao", "semente_quadro"): ("meio", "inicio"),
 }
-_CAMINHOS = (("video", "arquivo"), ("vento", "era5_arquivo"), ("vento", "era5_dir"), ("analise", "referencia_dir"),
+_CAMINHOS = (("video", "arquivo"), ("vento", "era5_arquivo"), ("vento", "era5_dir"), ("vento", "inmet_dir"), ("vento", "metar_dir"),
+             ("analise", "referencia_dir"),
              ("segmentacao", "sementes_dir"),
              ("deteccao", "pesos_yolo"))
 

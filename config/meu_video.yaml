@@ -57,6 +57,8 @@ vento:
   v_m_s: null
   altura_ref_m: 10
   incerteza_rel: 0.30
+  inmet_estacao: null           # código da estação automática do INMET mais próxima, para comparar com o ERA5 (ex.: A851)
+  metar_estacao: null           # aeroporto mais próximo (código ICAO, ex.: SBJV), METAR pelo Iowa Environmental Mesonet
 
 ambiente:
   temperatura_C: null

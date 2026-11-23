@@ -49,6 +49,8 @@ vento:
   fonte: era5                   # baixado com cache em data/era5 (chave em config/chaves.py)
   era5_arquivo: null
   incerteza_rel: 0.30
+  inmet_estacao: A851           # INMET Itapoá: a mais próxima com dados em 2025 (31 km; não há estação "Joinville" no arquivo de 2025)
+  metar_estacao: SBJV           # aeroporto de Joinville, 10 km da URE (METAR pelo Iowa Environmental Mesonet)
 
 deteccao:
   detector: roboflow
