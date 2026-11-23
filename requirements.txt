@@ -6,6 +6,7 @@ opencv-python
 scikit-image
 requests
 pillow
+imageio-ffmpeg
 tzdata
 pyyaml
 pygeomag

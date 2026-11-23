@@ -104,6 +104,17 @@ PADRAO = {
         "dist_fragmento_px": 15.0,         # pedaço solto a até isso (px × zoom) de uma pluma = fragmento dela (fora da máscara)
         "min_obs": 3,                      # pluma sem chaminé vista em menos quadros que isso = transitória (só contada)
     },
+    "saida": {                             # vídeo de saída com sobreposição e revisão de qualidade (pluma.saida_video)
+        "video": True,                     # gerar MP4 H.264 + GIF (taxa da análise; quadros descartados aparecem marcados)
+        "gif_largura": 320,                # largura (px) do GIF exibido no notebook
+        "gif_max_quadros": 150,            # mais quadros analisados que isso: GIF com 1 a cada k (tempo real mantido)
+        "max_mb_notebook": 20.0,           # GIF maior que isso não é embutido no notebook (só o caminho)
+        "frac_caixa_min": 0.3,             # caixa do detector vale para a pluma com >= essa fração da máscara dentro dela
+        "revisao_n": 8,                    # quadros na grade de revisão
+        "revisao_iou_anterior_min": 0.5,   # suspeito: IoU com o quadro anterior abaixo disso
+        "revisao_salto_area_pct": 30.0,    # suspeito: variação de área entre quadros acima disso (%)
+        "revisao_iou_ref_min": 0.6,        # suspeito: IoU com a referência manual abaixo disso
+    },
     "analise": {
         "incerteza_rel_escala": 0.05,
         "x_min_m": 0.0,                    # exclui a zona de empuxo perto da chaminé do ajuste

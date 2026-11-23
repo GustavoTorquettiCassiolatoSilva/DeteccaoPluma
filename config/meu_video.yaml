@@ -91,6 +91,17 @@ plumas:                         # identidade de várias plumas (ver docs/metodol
   dist_fragmento_px: 15         # pedaço solto perto de uma pluma = fragmento dela (fora da máscara)
   min_obs: 3                    # pluma sem chaminé vista em menos quadros = transitória
 
+saida:                          # vídeo de saída (MP4 H.264 + GIF reduzido para o notebook) e revisão de qualidade
+  video: true
+  gif_largura: 320              # largura do GIF exibido no notebook (px)
+  gif_max_quadros: 150          # acima disso o GIF usa 1 a cada k quadros analisados
+  max_mb_notebook: 20           # GIF maior que isso não é embutido no notebook
+  frac_caixa_min: 0.3           # caixa do detector vale para a pluma com >= 30% da máscara dentro dela
+  revisao_n: 8                  # quadros na grade de revisão
+  revisao_iou_anterior_min: 0.5
+  revisao_salto_area_pct: 30
+  revisao_iou_ref_min: 0.6
+
 analise:
   incerteza_rel_escala: 0.05
   x_min_m: 0

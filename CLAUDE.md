@@ -38,6 +38,13 @@ imagens, dados, estimativas de movimento, coeficiente de difusão e um mapa de o
   Nunca espalhar a chave por notebooks ou outros módulos.
 - ROBOFLOW_API_KEY continua por variável de ambiente (ou Secrets, se usar o Colab).
 
+## Decisões de projeto (com a professora, 23/11/2026)
+- O projeto RECOMENDA câmera parada ou com pouco movimento. O código detecta sozinho os trechos estáveis e
+  descarta só os movimentos bruscos (como já faz). NÃO implementar estabilização nem correção de zoom além do
+  que já existe (trechos estáveis + registro por quadro do topo da chaminé e do zoom).
+- Joinville (`config/exemplo.yaml`) é o caso principal. Não cortar o vídeo: ele é analisado inteiro, com os
+  trechos de câmera em movimento marcados como descartados.
+
 ## Como trabalhar
 - Antes de mudanças grandes, apresentar um plano e esperar aprovação.
 - Depois de cada etapa, rodar pytest e o notebook em modo DEMO.

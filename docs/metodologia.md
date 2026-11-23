@@ -22,6 +22,7 @@ Conferência: $u>0,v=0$ → sopra **para leste** (90°), vem de 270°. O ERA5 fo
 - **Azimute em texto** (`geometry.parse_azimuth`): "36° a partir do norte", "36 graus magnético", pontos cardeais ("NE", "SSO") e rumos de quadrante ("N36E"). **Declinação** automática pelo WMM2025 (`geometry.magnetic_declination`, pacote `pygeomag`; conferida com os valores oficiais de teste da NOAA; em Joinville, nov/2025: D ≈ −20,3°).
 - **Sem bússola** (`azimute_graus: rumo_chamine`): com as coordenadas da câmera e da chaminé, o eixo da câmera é o rumo câmera→chaminé corrigido pela coluna da chaminé no quadro (câmera pinhole: $\theta_{eixo}=\theta_{alvo}-\arctan[(x-W/2)/(W/2)\cdot\tan(\mathrm{HFOV}/2)]$). Dá norte verdadeiro direto; σ do azimute ≈ arctan(σ_posição/distância).
 - **Câmera na mão** (`pluma.camera`): o movimento é medido no fundo fixo (SIFT + RANSAC, similaridade = escala, rotação e translação, na parte de baixo do quadro, longe da fumaça). Só entram **trechos sem zoom**. O zoom de cada trecho em relação ao 1º corrige a escala (m/px do trecho = m/px do 1º ÷ zoom). Mesmo nos trechos "parados" a câmera escorrega: **cada quadro** é registrado no 1º para saber onde está o topo da chaminé (em Joinville a chaminé anda até 63 px em 4 s). Quadros fora dos trechos ficam registrados como descartados.
+- **Recomendação do projeto** (decisão com a professora, 23/11/2026): gravar com a câmera parada ou com pouco movimento. O código detecta sozinho os trechos estáveis e descarta só os movimentos bruscos. **Não** há estabilização do vídeo nem correção de zoom além do registro acima. Por isso, o que se mede dentro de um trecho supõe câmera parada nele. O vídeo de Joinville é analisado inteiro, sem corte.
 - **Escala por campo de visão:** m/px = 2·d·tan(HFOV/2)/W, com d = distância câmera→chaminé (horizontal) e HFOV da focal equivalente. Vale no plano vertical da chaminé. Incerteza = campo de visão/recorte (config, 30% no exemplo) ⊕ σ_posição/d.
 - **Incerteza das posições por Monte Carlo** (`geometry.position_monte_carlo`, usada por `camera_geometry`): quando câmera e chaminé estão próximas, o erro de posição é da ordem da distância e a linearização (σ_rumo ≈ σ/d) falha. A distância não pode ficar negativa, e o ruído a puxa para cima. Sorteiam-se as duas posições ("±r m" lido como erro radial de 1σ, r/√2 por eixo). Saem a mediana, o σ (circular para ângulos; do logaritmo para distância e escala) e o IC95 do rumo, do eixo da câmera, da distância e da escala; o fator de campo de visão/recorte entra como lognormal. Joinville (câmera ±25 m, chaminé ±20 m, 63 m): rumo 28° ± 23°, eixo da câmera 24° ± 23°, distância σ(log) 38%, escala 0,108 m/px com σ(log) 49% e IC95 0,037–0,25 m/px.
 - **Hipótese de recorte (vídeo de emissora):** se o vídeo foi recortado por um fator c ≥ 1, o HFOV real é ~HFOV/c e a escala real é m/px/c: o erro é **assimétrico** (a escala só pode estar superestimada). Registrado em `metadados.hipoteses`.
@@ -82,6 +83,34 @@ No 1º trecho a média cai pouco entre 1,6 s e 3,2 s (0,77 → 0,76). O que domi
 - **Partes B e C só na pluma principal** nesta etapa (decisão de 23/11/2026).
 - **Verificação:** DEMO de duas plumas (`config/demo_duas_plumas.yaml`). A máscara de cada ID tem IoU 0,74–0,95 com a sua pluma verdadeira (o detector corta a cauda) e 0,00 com a outra, em todos os quadros. O K da principal é 1,97, contra 1,96 com uma pluma só. Não há vídeo real com mais de uma pluma; Joinville serve como teste de que nada piorou.
 
+### Vídeo de saída e revisão de qualidade (E3)
+
+- **Só quadros analisados**, na taxa da análise (5 fps em Joinville), cobrindo o vídeo inteiro. Nada é interpolado (§8): entre dois quadros analisados não se desenha máscara.
+- **Estado de cada quadro** (faixa abaixo da imagem e `estado_por_quadro.csv`):
+  - SEMENTE: máscara inicial, com a fonte (cliques, detecção ou SAM 3);
+  - PROPAGADO: o SAM 2 levou a máscara da semente até ali; mostra ± quadros e segundos até a semente;
+  - QUADRO A QUADRO: modo quadro;
+  - SEM MÁSCARA: quadro de trecho válido em que a chaminé ficou sem pluma;
+  - DESCARTADO: câmera em movimento, fora dos trechos. O quadro aparece sem sobreposição, para a lacuna ficar visível.
+  - Com várias plumas, o estado do quadro é o de maior prioridade (semente > propagado > quadro a quadro > sem máscara); cada pluma tem a sua linha.
+- **Caixa:**
+  - A caixa do detector (YOLO) é ligada à pluma com a maior fração da máscara dentro dela, desde que seja ≥ `saida.frac_caixa_min` (30%). Cada caixa vale para uma pluma só.
+  - Pluma sem caixa do detector: retângulo envolvente da máscara, tracejado.
+  - Caixa do detector que não contém pluma nenhuma: cinza tracejado. É a falha do detector (céu em Joinville) ou um fragmento de cauda deixado fora da máscara.
+  - No modo vídeo, o detector roda em cada quadro analisado só para isso. Ele não muda a máscara do SAM 2.
+- **Cores:** fixas por ID, na ordem das chaminés. Da 9ª pluma em diante, cinza: as cores não se repetem. O ID também vai escrito, então ele não depende só da cor.
+- **Formatos:**
+  - MP4 H.264 (`yuv420p`, `+faststart`), que toca em qualquer player, inclusive abrindo o arquivo no VS Code;
+  - GIF animado reduzido (320 px; acima de 150 quadros, 1 a cada k, com a duração ajustada ao tempo real), exibido no notebook. O player de vídeo embutido no notebook não tocou no VS Code (teste com WebM VP9; H.264 também não é decodificado ali). O GIF é uma imagem e aparece em qualquer visualizador. Ele tem só 256 cores por quadro: serve para ver o resultado, e a análise visual cuidadosa deve usar o MP4.
+  - Codificação: ffmpeg do sistema ou, na falta dele, `imageio-ffmpeg`.
+  - Texto desenhado com PIL, porque o `cv2.putText` não tem acentos.
+- **Revisão de qualidade** (§7: a máscara é proposta a revisar), da mais grave à menos grave:
+  - chaminé sem máscara;
+  - IoU com a referência manual < 0,6 (fora das sementes);
+  - IoU com o quadro anterior < 0,5;
+  - salto de área > 30%.
+  - A grade mostra até 8 desses quadros, com a mesma sobreposição do vídeo. Sem nenhum suspeito, mostra os de menor IoU com o anterior e diz isso. Os limites ficam na seção `saida` da config.
+
 ## 4. Medidas aparentes (parte A)
 
 Por quadro: área (px e fração da imagem), largura, altura, razão, centroide, orientação (PCA). Entre quadros: deslocamento do centroide, IoU das máscaras e variação de área. Lacunas sem detecção maiores que 3× o passo não geram deslocamento (nada é interpolado).
@@ -133,7 +162,7 @@ com $\sigma_\Delta^2=\sigma_{bússola}^2+\sigma_{decl}^2+\sigma_{dir\,ERA5}^2$ (
 
 ## 9. Fluxo óptico e vórtices
 
-Advecção aparente: mediana do fluxo de Farnebäck dentro da máscara, em **todos** os pares consecutivos de quadros amostrados (`flow.advection_series`; antes só os 41 primeiros). O fluxo $g_0\to g_1$ está nas posições do quadro anterior, então usa-se a máscara do quadro anterior; pares cujo 1º quadro não tem detecção ficam de fora (§8 do guia). **Limitação conhecida:** num núcleo de pluma sem textura o fluxo é ~0 e a mediana subestima a advecção. No DEMO a velocidade aparente sai 0,13 m/s contra $U|\sin\Delta|=2{,}6$ m/s, porque só a turbulência das bordas se move. Também não se desconta o movimento da câmera (câmera na mão). As duas coisas são tratadas na etapa E4.
+Advecção aparente: mediana do fluxo de Farnebäck dentro da máscara, em **todos** os pares consecutivos de quadros amostrados (`flow.advection_series`; antes só os 41 primeiros). O fluxo $g_0\to g_1$ está nas posições do quadro anterior, então usa-se a máscara do quadro anterior; pares cujo 1º quadro não tem detecção ficam de fora (§8 do guia). **Limitação conhecida:** num núcleo de pluma sem textura o fluxo é ~0 e a mediana subestima a advecção. No DEMO a velocidade aparente sai 0,13 m/s contra $U|\sin\Delta|=2{,}6$ m/s, porque só a turbulência das bordas se move. Também não se desconta o movimento da câmera (câmera na mão). A velocidade é tratada na etapa E4, por trecho. Não haverá estabilização completa: o projeto recomenda câmera parada.
 
 Vorticidade $\omega=\partial_x v-\partial_y u$ (1/s) a partir do fluxo de Farnebäck. É um indicador de estrutura, não uma medida calibrada: fumaça tem pouca textura (problema de abertura). Para comparar vídeos use o mesmo limiar absoluto.
 

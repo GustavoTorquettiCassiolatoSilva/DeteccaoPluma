@@ -177,7 +177,8 @@ def export_frames(path, out_dir, every_s=2.0, video_id=None, quality=95):
 
 
 def _frame_rows_multi(idx, t, frame, detector, segmenter, prompt, mode, mask_dir):
-    """Todas as detecções do quadro: máscara de cada uma em f<quadro>_d<k>.png; uma linha por quadro."""
+    """Todas as detecções do quadro: máscara de cada uma em f<quadro>_d<k>.png; uma linha por quadro.
+    `caixas` guarda a caixa e a confiança de TODAS as detecções (também as sem máscara), para o vídeo de saída."""
     dets = detector.detect_all(frame) if hasattr(detector, "detect_all") else [d for d in [detector(frame)] if d is not None]
     lista = []
     for det in dets:
@@ -194,7 +195,8 @@ def _frame_rows_multi(idx, t, frame, detector, segmenter, prompt, mode, mask_dir
         x1, y1, x2, y2 = det.box
         lista.append(dict(k=k, conf=None if det.conf is None else float(det.conf),
                           box_area_px=float((x2 - x1) * (y2 - y1)), mask_area_px=int(m.sum())))
-    return dict(frame=idx, t_s=round(float(t), 4), n_det=len(lista), dets=lista)
+    caixas = [dict(box=[float(v) for v in d.box], conf=None if d.conf is None else float(d.conf)) for d in dets]
+    return dict(frame=idx, t_s=round(float(t), 4), n_det=len(lista), dets=lista, caixas=caixas)
 
 
 def process_video_multi(path, detector, out_dir, segmenter=None, target_fps=5, t0=0.0, t1=None,
@@ -215,7 +217,8 @@ def process_video_multi(path, detector, out_dir, segmenter=None, target_fps=5, t
                 r = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if all((mask_dir / f"f{r['frame']:06d}_d{d['k']}.png").exists() for d in r["dets"]):
+            # "caixas" (todas as detecções, para o vídeo de saída) entrou na E3: linha antiga é refeita
+            if "caixas" in r and all((mask_dir / f"f{r['frame']:06d}_d{d['k']}.png").exists() for d in r["dets"]):
                 done[r["frame"]] = r
     keep = {f"f{r['frame']:06d}_d{d['k']}.png" for r in done.values() for d in r["dets"]}
     for f in mask_dir.glob("f*.png"):

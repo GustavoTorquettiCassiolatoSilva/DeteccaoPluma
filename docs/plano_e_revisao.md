@@ -8,15 +8,64 @@ atualize a seção "Estado" ao fim de cada etapa.
 - [x] E0 Base corrigida (23/11/2026)
 - [x] E1 Caso de exemplo + entradas geográficas (23/11/2026; coordenadas estimadas no Google Maps/Street View (mar/2025), não medidas no local; segmentação resolvida na E2)
 - [x] E2 Várias plumas e rastreio (23/11/2026; SAM 2 em vídeo como padrão, IDs por chaminé; sem vídeo real com 2+ plumas, verificado no DEMO de duas plumas)
-- [ ] E3 Vídeo de saída com sobreposição
-- [ ] E4 Movimento
-- [ ] E5 ERA5 via cdsapi
-- [ ] E6 K com incerteza completa
+- [x] E3 Vídeo de saída com sobreposição (23/11/2026; MP4 H.264 + GIF no notebook)
+- [ ] E4 + E5 Movimento por trecho (fluxo, subida, vetor no vídeo) + vento ERA5 das horas vizinhas e INMET
+- [ ] E3b Comparação de detectores (YOLO atual, 1-2 modelos públicos do Roboflow Universe, SAM 3)
+- [ ] E5b Super-resolução em volta da pluma (avaliada no notebook 03)
+- [ ] E5c Opacidade por Beer-Lambert (teste de conservação; opacidade como semente do SAM 2)
+- [ ] E6 K pelos perfis de opacidade, com incerteza completa
 - [ ] E7 Mapa folium
 - [ ] E8 Documentação (Colab opcional)
 
-Próximo passo: E3 (vídeo de saída com caixa, máscara e ID de cada pluma). Pendente fora das etapas: pesos do SAM 3
-(`modelos/sam3.pt`, com o usuário).
+### Decisões com a professora (23/11/2026)
+1. O projeto RECOMENDA câmera parada ou com pouco movimento. O código detecta sozinho os trechos estáveis e descarta só
+   os movimentos bruscos (como já faz: `camera.stable_segments` + registro por quadro do topo da chaminé e do zoom).
+   NÃO implementar estabilização nem correção de zoom além do que já existe.
+2. Joinville é o caso principal. Não cortar o vídeo (ele é analisado inteiro, com os trechos de câmera em movimento
+   marcados como descartados).
+3. Ordem das etapas: E4+E5 -> E3b -> E5b -> E5c -> E6 -> E7 -> E8 (detalhes em "Plano").
+
+Próximo passo: plano da E4 + E5 (aguardando aprovação). Pendente fora das etapas: pesos do SAM 3 (`modelos/sam3.pt`,
+com o usuário); código de super-resolução da professora (E5b).
+
+### Fechamento da E3 (23/11/2026)
+Teste do usuário no VS Code: o MP4 toca ao abrir o arquivo, mas o player de vídeo embutido no notebook NÃO toca (nem
+o WebM VP9). Decisão: o notebook mostra um **GIF animado** dos quadros analisados (320 px de largura; acima de 150
+quadros, 1 a cada k com a duração ajustada ao tempo real) e o caminho do MP4. O WebM deixou de ser gerado. Config:
+`saida.gif_largura`, `saida.gif_max_quadros`; `saida.max_mb_notebook` vale para o GIF.
+
+### Estado da E3 (23/11/2026)
+Decisões do usuário (plano aprovado em 23/11/2026): (1) vídeo na taxa da análise (5 fps em Joinville); (2) `imageio-ffmpeg`
+como alternativa ao ffmpeg do sistema (incluído em requirements.txt e pyproject); (3) detector (YOLO) em cada quadro
+analisado no modo vídeo, com cache; (4) revisão de qualidade nesta etapa.
+- `pluma.saida_video` (novo): `Sobreposicao` (plano e desenho de cada quadro; estados semente/propagado/quadro a quadro/
+  sem máscara/descartado; caixa do detector ligada à pluma com >= 30% da máscara dentro dela, senão retângulo da máscara
+  tracejado; caixa do detector sem pluma em cinza tracejado; cor fixa por ID; topo da chaminé; faixa de legenda ABAIXO da
+  imagem; texto com PIL/DejaVu por causa dos acentos), `GravadorVideo` (ffmpeg, MP4 H.264 yuv420p +faststart),
+  `caixas_por_quadro` (cache `caixas_detector.jsonl`), `caixas_modo_quadro`, `info_video`, `exibir_gif` (GIF como imagem,
+  até `saida.max_mb_notebook`), `revisao_qualidade`, `escolher_quadros_revisao` e `figura_revisao`.
+- Modo quadro: `frames_multi.jsonl` guarda `caixas` (todas as detecções); linhas antigas sem esse campo são refeitas.
+- Config: seção `saida` (video, max_mb_notebook, frac_caixa_min, revisao_n, revisao_iou_anterior_min 0,5,
+  revisao_salto_area_pct 30, revisao_iou_ref_min 0,6).
+- Notebook 02: seção "Vídeo de saída e revisão de qualidade" (2 células) antes do registro; o registro guarda `saida_video`
+  e `revisao_qualidade`. Saídas: saida_sobreposicao.mp4/.gif, estado_por_quadro.csv, revisao_qualidade.csv/.png.
+- **O player de vídeo embutido no notebook não toca no VS Code** (testado pelo usuário com WebM VP9; H.264 também não, o
+  Electron não tem esse codec): por isso o notebook mostra o GIF.
+- Verificação (23/11/2026):
+  - Testes: 119 passaram (tests/test_saida_video.py: 8; conferem h264/yuv420p, nº de quadros, moov antes de mdat e o
+    GIF: nº de quadros, largura, duração e subamostragem).
+  - Execuções após o travamento do computador (23/11/2026, noite): repo íntegro (git fsck), notebooks e configs válidos;
+    suíte e os 3 casos rodados de novo com os mesmos números.
+  - DEMO uma pluma (pluma-20261123T213846Z): 300 quadros a 1 fps, 640x546; K = 1,96; IoU 0,89/0,86/0,85 (igual);
+    GIF 1,8 MB (1 a cada 2 quadros).
+  - DEMO duas plumas (pluma-20261123T214013Z): 300 quadros, as duas com caixa do detector; K = 1,97 (igual); GIF 2,6 MB.
+  - Joinville (pluma-20261123T214155Z): 71 quadros a 5 fps, 480x978 (faixa de 130 px); 2 semente, 28 propagado,
+    41 descartado (4,0-12,3 s, câmera em movimento). Caixa do YOLO ligada à pluma em 7 de 30 quadros (as do 1º trecho
+    cobrem o céu, como na E1, e aparecem com a confiança); nos outros 23, retângulo da máscara. IoU fora das sementes 0,806
+    (igual). Revisão: nenhum quadro abaixo dos limites (IoU com o anterior >= 0,5; sem salto > 30%); grade com os 8 de
+    menor IoU com o anterior. MP4 1,5 MB; GIF 6,0 MB (320x652, 71 quadros, 200 ms cada).
+  - Quadros extraídos do MP4 conferidos a olho (cada estado, duas plumas, texto cabendo em 480 px).
+- Fica para a E4: vetor de fluxo óptico no vídeo.
 
 ### Estado da E2 (23/11/2026, fechamento)
 Decisões do usuário (plano aprovado em 23/11/2026): (1) config com lista `chamines` (a forma antiga `chamine` continua
@@ -213,9 +262,9 @@ Cada etapa termina com `pytest` e o notebook 02 em DEMO (regra do CLAUDE.md).
     480x848 VERTICAL. Amostra de quadros em `data/_amostra_quadros.jpg`. Observado:
     - câmera NA MÃO, com panorâmica e ZOOM no meio do vídeo -> escala (m/px) muda por quadro;
       subtração de fundo não serve; o fluxo óptico mistura movimento da câmera com o da fumaça.
-      Precisa: estabilização (ORB/SIFT + homografia RANSAC fora da máscara da pluma, usando o
-      prédio) e escala por quadro a partir de uma referência fixa (topo da chaminé/prédio), ou
-      analisar só trechos sem zoom. Registrar os quadros descartados.
+      Resolvido analisando só os trechos sem zoom (detecção automática) com registro por quadro do topo da
+      chaminé e do zoom; quadros descartados registrados. Estabilização completa NÃO será feita (decisão com a
+      professora, 23/11/2026: o projeto recomenda câmera parada).
     - fumaça cinza-escura contra céu NUBLADO cinza: bordas de baixo contraste.
     - pluma sobe quase VERTICAL e se espalha (vento fraco): o modelo de pluma esbelta (U >= 1 m/s,
       vento perpendicular à visada) provavelmente NÃO se aplica; K será no máximo ordem de
@@ -231,19 +280,36 @@ Cada etapa termina com `pytest` e o notebook 02 em DEMO (regra do CLAUDE.md).
 - **E2 Várias plumas.** Todas as detecções; rastreio com ID (IoU + centroide,
   `scipy.optimize.linear_sum_assignment`). Comparar SAM 2 quadro a quadro x modo vídeo do SAM 2
   pelo IoU nas máscaras manuais e justificar a escolha.
-- **E3 Vídeo de saída** com caixa, máscara, ID e vetor de fluxo (H.264, toca no navegador/Colab).
-  - Exibir o vídeo DENTRO do notebook (player HTML5), localmente no VS Code e no Colab.
+- **E3 Vídeo de saída** com caixa, máscara, ID e vetor de fluxo (H.264, toca no navegador/Colab). FEITA (o vetor de
+  fluxo ficou para a E4).
+  - Exibir DENTRO do notebook: GIF animado (o player de vídeo embutido não toca no VS Code).
   - Revisão de qualidade: grade com os piores quadros (sem detecção, IoU baixo com o anterior,
     salto de área) e, se houver máscaras manuais, IoU por quadro. A máscara é proposta a revisar (§7).
   - Se a detecção falhar no vídeo de exemplo (YOLO treinado em outras imagens), registrar a taxa
     de falha e anotar quadros para re-treinar no notebook 04; não esconder quadros ruins.
-- **E4 Movimento** (descontar o movimento da câmera; ver vídeo de Joinville): fluxo óptico no vídeo inteiro, velocidade aparente, tendência da área; CSV por pluma.
-- **E5 ERA5 via cdsapi** (o código atual NÃO usa a conta: só lê um netCDF baixado à mão;
-  o usuário JÁ TEM conta e chave): download e cache (u10, v10, u100, v100, t2m, d2m, sp, blh) no ponto e
-  hora; vento manual como alternativa. ERA5 tem ~5 dias de atraso. Precisa de conta gratuita no
-  Copernicus CDS e aceite da licença do conjunto. Chave em `config/chaves.py` (decisão do usuário,
-  ver CLAUDE.md), com `~/.cdsapirc` ou variável de ambiente como alternativas.
-- **E6 K**: Monte Carlo sobre U, escala, Δ, erro do ajuste e dispersão entre quadros -> IC por pluma.
+- **E4 + E5 Movimento por trecho e vento** (plano a apresentar e aprovar). Sem estabilização nem correção de zoom além do
+  que existe (decisão com a professora). Pontos pedidos pelo usuário (23/11/2026):
+  - Trechos como JANELAS INDEPENDENTES: tendência, velocidade, fluxo e K calculados DENTRO de cada trecho; entre trechos,
+    só comparação de dois momentos (diferença com incerteza, intervalo de tempo e diferença de zoom), nunca reta nem
+    interpolação (§8). Hoje `dif.trend_summary` (células 10 e 16 do notebook 02) ajusta UMA reta sobre os dois trechos.
+    Resultado geral: valores por trecho + uma combinação declarada.
+  - Corrigir a velocidade do fluxo óptico (a mediana dentro da máscara dá ~0); em Joinville, priorizar a velocidade
+    VERTICAL aparente de subida, por trecho.
+  - Vetor de fluxo no vídeo de saída.
+  - E5: vento ERA5 das horas vizinhas (10, 11, 12 UTC) para a incerteza do ±1 h e, se possível, comparação com a estação
+    do INMET mais próxima de Joinville naquele dia. (Download ERA5 com cache já existe desde a E1: `pluma.era5`.)
+- **E3b Detector.** Comparar no notebook 05: YOLO atual, 1 ou 2 modelos públicos de fumaça do Roboflow Universe
+  (escolhidos com o usuário) e o SAM 3 (se a memória permitir).
+- **E5b Super-resolução.** Integrar ao pipeline (código da professora, que o usuário vai passar, ou modelo público a
+  combinar), aplicada à região em volta da pluma; avaliar no notebook 03 com Joinville.
+- **E5c Opacidade (Beer-Lambert).** Mapa τ = −ln T, com T = I/I_céu e o fundo de céu estimado em volta da pluma, no
+  original, no bicúbico e na super-resolução. Teste de conservação: a soma de τ sobre a pluma (em área física) deve ser
+  a mesma nas três versões; se a SR a alterar, ela está inventando e não vale. Avaliar a opacidade como semente
+  automática do SAM 2.
+- **E6 K pelos perfis de opacidade** (largura σ por altura) em vez da borda visível; para pluma vertical, a velocidade de
+  subida da E4 converte altura em tempo (hipótese documentada). Monte Carlo sobre U, escala, Δ, ajuste e dispersão entre
+  quadros -> IC por pluma. Limitações a registrar: gama da câmera, exposição automática, compressão do vídeo, céu não
+  uniforme e plumas brancas (espalhamento).
 - **E7 Mapa folium**: câmera, cone de visão, chaminé (dada ou estimada no raio da visada com faixa
   de incerteza), seta do vento ERA5, direção observada, área afetada rotulada como modelo.
 - **E8** `docs/metodologia.md`, README. Teste no Colab é opcional (o usuário trabalha no VS Code).
