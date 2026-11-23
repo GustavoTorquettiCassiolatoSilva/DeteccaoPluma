@@ -15,9 +15,12 @@ atualize a seção "Estado" ao fim de cada etapa.
 - [ ] E7 Mapa folium
 - [ ] E8 Documentação (Colab opcional)
 
-Próximo passo: usuário anota 5 quadros no notebook 05 (seção 1) e manda as coordenadas; SAM 3 depende dos
-pesos `modelos/sam3.pt` (usuário pede acesso em huggingface.co/facebook/sam3). Depois: rodar a seção 2 do notebook 05
-e escolher o método de segmentação para o notebook 02.
+Próximo passo: semente automática do SAM 2 vídeo (SAM 3 texto -> detecção no 1º quadro do trecho -> 1 a 3
+cliques), queda do IoU com a distância à semente e avaliação de re-semear. Coordenadas: aguardando o usuário.
+
+**Decisão (23/11/2026, usuário): SAM 2 em modo vídeo é o padrão.** Notebook 05 (seg-20261123T154058Z), IoU médio
+nos quadros 48/96/420: SAM 2 vídeo 0,806 (48: 0,77; 96: 0,69; 420: 0,96); limiar 0,36; YOLO + SAM 2 0,237.
+Precisão do SAM 2 vídeo ~0,94 e recall 0,73-0,82: a máscara propagada ENCOLHE com o tempo, não vaza.
 
 ### Comparação de segmentação (adiantada da E2, 23/11/2026; decisão do usuário: opção (b) leve)
 - `pluma.anotacao`: anotação por cliques (ipympl + ipywidgets; SAM 2 com a imagem codificada uma vez, ~0,07 s
