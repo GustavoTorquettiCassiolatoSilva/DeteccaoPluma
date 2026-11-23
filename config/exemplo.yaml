@@ -1,6 +1,6 @@
 # Caso de exemplo: fumaça escura na URE Joinville Ambiental (usina de recuperação energética), Joinville-SC.
 # Vídeo de TERCEIROS (NSC Total): uso só acadêmico e privado; não versionar (data/ está no .gitignore).
-# Cada valor diz de onde veio. "A CONFIRMAR" = o usuário confere no Google Maps/Street View.
+# Cada valor diz de onde veio.
 modo: video
 
 video:
@@ -25,11 +25,11 @@ metadados:
     - "O vídeo pode ter sido recortado e/ou reduzido pela emissora (480x848 é a versão do YouTube). Se houve recorte, o campo de visão real é MENOR que o suposto e a escala m/px está superestimada (m/px real = estimado / fator de recorte)."
     - "Campo de visão: lente principal de celular, focal equivalente ~26 mm, sem zoom no 1º trecho; quadro = sensor inteiro na proporção 9:16."
     - "Escala no plano vertical que passa pela chaminé (perpendicular à visada); fumaça mais perto ou mais longe que a chaminé tem escala diferente."
-    - "Coordenadas da câmera e da chaminé estimadas pelo usuário no Google Maps/Street View (imagem de mar/2025), não medidas no local. A câmera está a ~63 m da chaminé com incerteza de posição da mesma ordem (20-25 m): rumo câmera->chaminé ±~23° e distância ±~38% (Monte Carlo, geometry.position_monte_carlo). Medidas em metros são ordem de grandeza."
+    - "Coordenadas da câmera e da chaminé estimadas no Google Maps/Street View (mar/2025), não medidas no local. A câmera está a ~63 m da chaminé com incerteza de posição da mesma ordem (20-25 m): rumo câmera->chaminé ±~23° e distância ±~38% (Monte Carlo, geometry.position_monte_carlo). Medidas em metros são ordem de grandeza."
     - "Distância horizontal câmera->chaminé usada como distância ao plano da pluma; a diferença de altura (câmera no pé da rampa, topo da chaminé acima do galpão) não é corrigida."
 
 camera:
-  lat: -26.2439                 # usuário, Google Maps/Street View (imagem de mar/2025), 23/11/2026:
+  lat: -26.2439                 # estimadas no Google Maps/Street View (mar/2025), não medidas no local:
   lon: -48.8972                 #   pé da rampa de cascalho na Rua dos Bororós
   incerteza_posicao_m: 25       # ±25 m (lido como erro radial de 1σ: ~18 m em cada eixo)
   azimute_graus: rumo_chamine   # sem bússola: rumo câmera->chaminé, corrigido pela coluna da chaminé no quadro
@@ -37,7 +37,7 @@ camera:
   focal_equiv_mm: 26            # hipótese (ver metadados.hipoteses)
 
 chamine:
-  lat: -26.2434                 # usuário, Google Maps (imagem de mar/2025), 23/11/2026: chaminé da URE
+  lat: -26.2434                 # chaminé da URE, estimadas no Google Maps/Street View (mar/2025), não medidas no local
   lon: -48.8969                 # distância à câmera ≈ 63 m; rumo câmera->chaminé ≈ 28° (norte verdadeiro)
   incerteza_posicao_m: 20       # ±20 m (erro radial de 1σ)
   topo_xy_px: [282, 450]        # medido no quadro 0 (chaminé com ~9 px de largura); no 2º trecho vem do zoom medido

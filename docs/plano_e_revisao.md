@@ -6,7 +6,7 @@ atualize a seção "Estado" ao fim de cada etapa.
 
 ## Estado
 - [x] E0 Base corrigida (23/11/2026)
-- [x] E1 Caso de exemplo + entradas geográficas (23/11/2026; coordenadas do usuário; segmentação resolvida na E2)
+- [x] E1 Caso de exemplo + entradas geográficas (23/11/2026; coordenadas estimadas no Google Maps/Street View (mar/2025), não medidas no local; segmentação resolvida na E2)
 - [~] E2 Várias plumas e rastreio (adiantado: comparação de segmentação no notebook 05, aguardando anotações)
 - [ ] E3 Vídeo de saída com sobreposição
 - [ ] E4 Movimento
@@ -29,7 +29,7 @@ Próximo passo: plano da E2 restante (várias plumas com ID), a apresentar ao us
   não se justifica para trechos de poucos segundos (ganho de 0,09 num quadro, custo de cliques); para trechos longos,
   re-semear quando houver semente automática válida ou alarme de qualidade (dados insuficientes para fixar o intervalo).
   O experimento levou 57 min na CPU (~8 a 44 s por quadro, conforme a carga da máquina); agora grava cada semente ao terminar.
-- **Coordenadas de Joinville** (usuário, Google Maps/Street View, imagem de mar/2025): chaminé -26,2434/-48,8969 ±20 m;
+- **Coordenadas de Joinville** (estimadas no Google Maps/Street View (mar/2025), não medidas no local): chaminé -26,2434/-48,8969 ±20 m;
   câmera -26,2439/-48,8972 ±25 m; 63 m, rumo 28°. Incerteza por Monte Carlo (`geometry.position_monte_carlo`, ±r = erro
   radial de 1σ): eixo da câmera 24° ± 23°; escala 0,108 m/px, σ(log) 49%, IC95 0,037-0,25.
 - Notebook 02 com Joinville em modo vídeo (pluma-20261123T171454Z; cópia executada em results/pluma-20261123T171454Z/
@@ -77,7 +77,7 @@ Bloqueios:
    que cobrem quase toda a parte de cima; nos 5 quadros do 1º trecho o SAM 2 segmenta o CÉU (pluma vira
    buraco), com qualquer prompt testado (interior, centro, ponto acima da chaminé, + negativos). Medidas aparentes
    desses quadros não valem. O workflow não aceita mudar o limiar de confiança.
-2. Coordenadas da chaminé e da câmera: usuário confere no Google Maps/Street View. Sem elas não há escala nem azimute.
+2. ~~Coordenadas da chaminé e da câmera~~ resolvido: estimadas no Google Maps/Street View (mar/2025), não medidas no local (ver "Estado em 23/11/2026").
 
 
 ### O que a E0 fez (23/11/2026)
