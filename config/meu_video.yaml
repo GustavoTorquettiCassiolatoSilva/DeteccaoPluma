@@ -1,0 +1,77 @@
+# Modelo para os SEUS dados. Copie, preencha e aponte o notebook para o novo arquivo.
+# null = não medido. Caminhos relativos partem da raiz do projeto (pluma-chamine/).
+# Chaves de API NÃO vão aqui: ROBOFLOW_API_KEY e CDS em variável de ambiente ou Secrets do Colab.
+modo: video                     # video | demo
+
+video:
+  arquivo: data/meu_video.mp4   # se não existir, o notebook PARA com erro (não cai em DEMO sozinho)
+  fps_analise: 1                # amostragem para área/rastreio (1-2 fps bastam)
+  t0_s: 0                       # trecho analisado (s)
+  t1_s: null
+
+metadados:                      # §3 do guia: origem e condições documentadas
+  fonte: ""                     # quem gravou / de onde veio
+  local: ""
+  camera: ""                    # modelo do celular/câmera
+  resolucao_fps: ""
+  condicoes_de_captura: ""      # céu, iluminação, câmera na mão ou tripé, zoom...
+  data_hora_local: null         # início do vídeo, horário LOCAL: "2025-11-24 08:00:00"
+  fuso: America/Sao_Paulo
+  incerteza_horario_s: null
+
+camera:
+  lat: null                     # graus decimais WGS84 (ex.: -23.2000)
+  lon: null
+  incerteza_posicao_m: null
+  azimute_graus: null           # para onde aponta o eixo da câmera
+  azimute_referencia: magnetico # magnetico (bússola) | verdadeiro
+  declinacao_graus: null        # leste positivo; Sudeste do Brasil ≈ -21 (NOAA WMM)
+  hfov_graus: null              # campo de visão horizontal
+  sigma_azimute_graus: 5
+  sigma_declinacao_graus: 1
+
+chamine:
+  lat: null
+  lon: null
+  topo_xy_px: null              # [x, y] do topo da chaminé no 1º quadro analisado
+  altura_m: null                # escala por referência (preferida): altura real...
+  altura_px: null               # ...e altura na imagem
+  distancia_camera_m: null      # escala alternativa, junto com camera.hfov_graus
+  topo_m: null                  # altura do topo acima do solo
+  diametro_m: null
+  velocidade_saida_m_s: null
+  temperatura_saida_C: null
+
+pluma:
+  azimute_observado_graus: null # para onde a pluma vai (mesma referência da câmera)
+
+vento:
+  fonte: manual                 # era5 | manual
+  era5_arquivo: null            # netCDF já baixado (ex.: data/era5.nc)
+  u_m_s: null                   # manual: u (leste) e v (norte), "para onde vai"
+  v_m_s: null
+  altura_ref_m: 10
+  incerteza_rel: 0.30
+
+ambiente:
+  temperatura_C: null
+  orvalho_C: null
+
+deteccao:
+  detector: roboflow            # roboflow | ultralytics | fundo
+  roboflow_url: null            # URL do workflow
+  pesos_yolo: null              # .pt, se detector = ultralytics
+  conf_min: 0.25
+
+segmentacao:
+  segmentador: sam2             # sam2 | nenhum
+  pesos_sam: sam2.1_b.pt
+  prompt: interior              # interior | centro | caixa
+  pos_processamento: largest    # none | largest | full
+
+analise:
+  incerteza_rel_escala: 0.05
+  x_min_m: 0
+  bin_px: 8
+  referencia_dir: data/referencia
+  semente: 0

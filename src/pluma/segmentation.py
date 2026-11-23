@@ -1,0 +1,276 @@
+"""Detecção (YOLO) e segmentação (SAM 2) da pluma, mais um baseline clássico para câmera fixa."""
+from __future__ import annotations
+
+import base64
+import time
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+from scipy import ndimage as ndi
+
+
+@dataclass
+class Detection:
+    box: tuple  # x1, y1, x2, y2 (px)
+    conf: float
+    mask: np.ndarray | None = None  # preenchido se o detector já segmenta (YOLO-seg)
+
+
+def _extract_predictions(api_result):
+    for output in api_result.get("outputs", []):
+        block = output.get("predictions", {})
+        if isinstance(block, dict):
+            preds = block.get("predictions", [])
+            if isinstance(preds, list) and preds:
+                return preds
+    return []
+
+
+class RoboflowDetector:
+    """YOLO hospedado no Roboflow (workflow). A chave vem de Secrets/variável de ambiente, nunca do código."""
+
+    def __init__(self, url, api_key, timeout=120, retries=2):
+        if not url or not api_key:
+            raise ValueError("Defina a URL do workflow e a chave (Secrets do Colab ou ROBOFLOW_API_KEY).")
+        self.url, self.api_key, self.timeout, self.retries = url, api_key, timeout, retries
+
+    def __call__(self, frame_rgb):
+        import requests
+
+        ok, buf = cv2.imencode(".jpg", cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 92])
+        payload = {"inputs": {"image": {"type": "base64", "value": base64.b64encode(buf).decode()}}}
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"}
+        for attempt in range(self.retries + 1):
+            try:
+                r = requests.post(self.url, json=payload, headers=headers, timeout=self.timeout)
+                r.raise_for_status()
+                preds = _extract_predictions(r.json())
+                break
+            except Exception:
+                if attempt == self.retries:
+                    raise
+                time.sleep(2**attempt)
+        if not preds:
+            return None
+        p = max(preds, key=lambda q: float(q.get("confidence", 0)))
+        xc, yc, w, h = (float(p[k]) for k in ("x", "y", "width", "height"))
+        return Detection((xc - w / 2, yc - h / 2, xc + w / 2, yc + h / 2), float(p.get("confidence", 0)))
+
+
+class UltralyticsDetector:
+    """YOLO local (pesos .pt). Se o modelo for -seg, já devolve a máscara (dispensa o SAM 2)."""
+
+    def __init__(self, weights, conf=0.25, imgsz=960, device=None):
+        from ultralytics import YOLO
+
+        self.model, self.conf, self.imgsz, self.device = YOLO(weights), conf, imgsz, device
+
+    def __call__(self, frame_rgb):
+        r = self.model.predict(frame_rgb, conf=self.conf, imgsz=self.imgsz, device=self.device, verbose=False)[0]
+        if r.boxes is None or len(r.boxes) == 0:
+            return None
+        i = int(r.boxes.conf.argmax())
+        x1, y1, x2, y2 = r.boxes.xyxy[i].cpu().numpy().tolist()
+        mask = None
+        if r.masks is not None:
+            m = r.masks.data[i].cpu().numpy()
+            H, W = frame_rgb.shape[:2]
+            if m.shape != (H, W):
+                m = cv2.resize(m.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST)
+            mask = m.astype(bool)
+        return Detection((x1, y1, x2, y2), float(r.boxes.conf[i]), mask)
+
+
+class Sam2Segmenter:
+    """SAM 2 com caixa (+ pontos opcionais). Mesma chamada validada no notebook 01."""
+
+    def __init__(self, weights="sam2.1_b.pt"):
+        from ultralytics import SAM
+
+        self.model = SAM(weights)
+
+    def __call__(self, frame_rgb, box, points=(), labels=()):
+        from PIL import Image
+
+        H, W = frame_rgb.shape[:2]
+        kw = dict(bboxes=[float(v) for v in box], verbose=False)
+        if len(points):
+            kw["points"] = [[list(map(float, p)) for p in points]]
+            kw["labels"] = [list(labels)]
+        res = self.model.predict(source=Image.fromarray(frame_rgb), **kw)
+        if not res or res[0].masks is None or len(res[0].masks.data) == 0:
+            return None
+        m = res[0].masks.data[0].detach().cpu().numpy()
+        if m.shape != (H, W):
+            m = cv2.resize(m.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST)
+        return m.astype(bool)
+
+
+_PROMPTS = {"interior": "interior", "centro": "centro", "center": "centro", "caixa": "caixa", "box": "caixa"}
+
+
+def interior_point(mask):
+    """Ponto mais interno da máscara (máximo da distância à borda): sempre cai DENTRO dela."""
+    d = ndi.distance_transform_edt(np.pad(mask, 1))[1:-1, 1:-1]
+    y, x = np.unravel_index(int(np.argmax(d)), d.shape)
+    return float(x), float(y)
+
+
+def segment_in_box(frame_rgb, box, segmenter, prompt="interior"):
+    """Máscara do segmentador (SAM 2) dentro da caixa do detector.
+
+    prompt:
+      "caixa"    só a caixa;
+      "centro"   caixa + 1 ponto positivo no centro da caixa (variante A do notebook 01). Em pluma
+                 inclinada ou curva o centro cai no céu e o SAM segmenta o céu;
+      "interior" (padrão) 1ª passada só com a caixa; o ponto positivo vai no ponto mais interno da
+                 máscara obtida; 2ª passada com caixa + esse ponto. Garante ponto sobre a pluma, ao
+                 custo de 2 chamadas. Se a 2ª passada vier vazia, fica a 1ª.
+    """
+    modo = _PROMPTS.get(prompt)
+    if modo is None:
+        raise ValueError(f"prompt {prompt!r}; opções: interior, centro, caixa")
+    x1, y1, x2, y2 = box
+    if modo == "caixa":
+        return segmenter(frame_rgb, box, [], [])
+    if modo == "centro":
+        return segmenter(frame_rgb, box, [((x1 + x2) / 2, (y1 + y2) / 2)], [1])
+    m0 = segmenter(frame_rgb, box, [], [])
+    if m0 is None or not m0.any():
+        return m0
+    p = interior_point(largest_component(m0))
+    m1 = segmenter(frame_rgb, box, [p], [1])
+    return m1 if m1 is not None and m1.any() else m0
+
+
+def box_mask(shape, box):
+    m = np.zeros(shape[:2], bool)
+    x1, y1, x2, y2 = (int(round(v)) for v in box)
+    m[max(y1, 0) : y2, max(x1, 0) : x2] = True
+    return m
+
+
+def largest_component(mask, min_hole_frac=0.002):
+    """Maior componente conexo, com buracos pequenos fechados."""
+    lab, n = ndi.label(mask)
+    if n == 0:
+        return np.zeros_like(mask, bool)
+    keep = lab == (1 + int(np.argmax(ndi.sum(mask, lab, range(1, n + 1)))))
+    holes = ndi.binary_fill_holes(keep) & ~keep
+    hl, hn = ndi.label(holes)
+    for i in range(1, hn + 1):
+        if (hl == i).sum() < min_hole_frac * mask.size:
+            keep |= hl == i
+    return keep
+
+
+def odd_kernel(frac, shape):
+    n = max(3, int(round(frac * max(shape[:2]))))
+    return n if n % 2 else n + 1
+
+
+def clean_mask(mask, anchors=None, open_frac=0.0055, min_hole_frac=0.002):
+    """Limpeza morfológica do notebook 01 (abertura + fechamento + componente ligado às âncoras).
+
+    Não é o padrão: no notebook 01 ela reduziu o IoU de todas as variantes boas em 0,02-0,03.
+    """
+    H, W = mask.shape
+    k = odd_kernel(open_frac, mask.shape)
+
+    def ell(n):
+        return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n))
+
+    m = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, ell(k))
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, ell(2 * k + 1))
+    lab, n = ndi.label(m)
+    if n == 0:
+        return np.zeros_like(mask, bool)
+    keep = np.zeros(m.shape, bool)
+    for x, y in anchors or []:
+        l = lab[int(np.clip(y, 0, H - 1)), int(np.clip(x, 0, W - 1))]
+        if l > 0:
+            keep |= lab == l
+    if not keep.any():
+        keep = lab == (1 + int(np.argmax(ndi.sum(m, lab, range(1, n + 1)))))
+    return largest_component(keep, min_hole_frac)
+
+
+def postprocess(mask, mode="largest"):
+    if mode == "none":
+        return mask
+    if mode == "largest":
+        return largest_component(mask)
+    if mode == "full":
+        return clean_mask(mask)
+    raise ValueError(mode)
+
+
+class BackgroundDiffDetector:
+    """Baseline clássico (câmera fixa): |quadro - fundo| > limiar. Também serve de detector no modo DEMO."""
+
+    def __init__(self, background_rgb, tau=None, min_area_frac=1e-4):
+        self.bg = cv2.GaussianBlur(background_rgb, (5, 5), 0).astype(np.float32)
+        self.tau, self.min_area_frac = tau, min_area_frac
+
+    @classmethod
+    def from_video(cls, path, n=40, **kw):
+        """Fundo = mediana temporal de n quadros (só funciona se a pluma se mover o bastante)."""
+        cap = cv2.VideoCapture(str(path))
+        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        frames = []
+        for i in np.linspace(0, max(total - 1, 0), n).astype(int):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(i))
+            ok, f = cap.read()
+            if ok:
+                frames.append(cv2.cvtColor(f, cv2.COLOR_BGR2RGB))
+        cap.release()
+        return cls(np.median(np.stack(frames), axis=0).astype(np.uint8), **kw)
+
+    def __call__(self, frame_rgb):
+        d = np.abs(cv2.GaussianBlur(frame_rgb, (5, 5), 0).astype(np.float32) - self.bg).mean(axis=2)
+        tau = self.tau
+        if tau is None:
+            from skimage.filters import threshold_otsu
+
+            tau = max(float(threshold_otsu(d)), 8.0)
+        m = d > tau
+        if m.sum() < self.min_area_frac * m.size:
+            return None
+        m = largest_component(m)
+        ys, xs = np.nonzero(m)
+        return Detection((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), 1.0, m)
+
+
+def build_detector(det: dict, video_path=None, background=None, tau=None, api_key=None):
+    """Detector a partir da seção `deteccao` da config.
+
+    Devolve (detector, descrição). A descrição entra na identidade do cache e no registro (§10).
+    """
+    from pathlib import Path
+
+    kind = det["detector"]
+    if kind == "roboflow":
+        return (RoboflowDetector(det["roboflow_url"], api_key),
+                dict(detector="roboflow", url=det["roboflow_url"], envio="JPEG q=92"))
+    if kind == "ultralytics":
+        w = det["pesos_yolo"]
+        if not w or not Path(w).exists():
+            raise FileNotFoundError(f"deteccao.pesos_yolo não encontrado: {w}")
+        from .registry import file_sha256
+
+        return (UltralyticsDetector(str(w), conf=float(det["conf_min"])),
+                dict(detector="ultralytics", pesos=Path(w).name, pesos_sha256_12=file_sha256(w)[:12],
+                     conf_min=float(det["conf_min"])))
+    if kind == "fundo":
+        if background is not None:
+            return (BackgroundDiffDetector(background, tau=tau),
+                    dict(detector="fundo", fundo="informado", tau=None if tau is None else round(float(tau), 4)))
+        return (BackgroundDiffDetector.from_video(video_path, tau=tau),
+                dict(detector="fundo", fundo="mediana de 40 quadros", tau=tau))
+    raise ValueError(f"detector desconhecido: {kind}")
+
+
+def build_segmenter(sc: dict):
+    """Segmentador a partir da seção `segmentacao` (None se 'nenhum')."""
+    return None if sc["segmentador"] == "nenhum" else Sam2Segmenter(sc["pesos_sam"])

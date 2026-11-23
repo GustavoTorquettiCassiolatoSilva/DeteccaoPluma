@@ -1,0 +1,42 @@
+# Modo DEMO: vídeo SINTÉTICO com verdade conhecida (K = 2 m²/s, L = 120 m, L cai 25%).
+# Valida o código de ponta a ponta; NÃO gera resultado físico.
+# Chaves omitidas usam o padrão de src/pluma/config.py (PADRAO); o modelo completo está em meu_video.yaml.
+modo: demo
+
+video:
+  fps_analise: 1
+
+metadados:
+  fonte: sintético (pluma.synthetic)
+  data_hora_local: "2026-01-15 10:00:00"
+  fuso: America/Sao_Paulo
+
+camera:
+  azimute_graus: 111.0          # 90° verdadeiros
+  azimute_referencia: magnetico
+  declinacao_graus: -21.0
+
+pluma:
+  azimute_observado_graus: 171.0   # 150° verdadeiros
+
+vento:
+  fonte: manual
+  u_m_s: 1.5                    # 3 m/s soprando PARA 150° (verdadeiro)
+  v_m_s: -2.598
+  altura_ref_m: 10
+
+deteccao:
+  detector: fundo               # subtração de fundo (o vídeo sintético tem câmera fixa)
+
+segmentacao:
+  segmentador: nenhum           # o detector de fundo já devolve a máscara
+
+demo:
+  duracao_s: 300
+  fps: 2
+  largura_px: 640
+  altura_px: 360
+  m_por_px: 0.375
+  fonte_xy_px: [50, 220]
+  delta_graus: 60
+  tendencia: -0.25

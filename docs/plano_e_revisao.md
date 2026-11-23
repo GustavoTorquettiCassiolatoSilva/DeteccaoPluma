@@ -1,0 +1,158 @@
+# Revisão do código beta e plano de trabalho
+
+Criado em 2026-11-23 a partir de uma revisão completa de `../modelagem_computacional-5.pdf`,
+`src/pluma`, `tests/` e `notebooks/`. **Este arquivo é a memória do projeto entre sessões:**
+atualize a seção "Estado" ao fim de cada etapa.
+
+## Estado
+- [x] E0 Base corrigida (23/11/2026)
+- [ ] E1 Caso de exemplo + entradas geográficas
+- [ ] E2 Várias plumas e rastreio
+- [ ] E3 Vídeo de saída com sobreposição
+- [ ] E4 Movimento
+- [ ] E5 ERA5 via cdsapi
+- [ ] E6 K com incerteza completa
+- [ ] E7 Mapa folium
+- [ ] E8 Documentação e teste no Colab
+
+Próximo passo: **E1** (criar `config/exemplo.yaml` para o vídeo de Joinville).
+
+### O que a E0 fez (23/11/2026)
+- `src/pluma/paths.py`: raiz do projeto (PLUMA_ROOT > pacote editável > subir a partir do cwd). Notebooks 02, 03
+  e 04 usam caminhos a partir da raiz; saídas agora em `results/` da raiz. `notebooks/results/` é resto do bug 2
+  (pode ser apagado).
+- `src/pluma/config.py` + `config/demo.yaml` + `config/meu_video.yaml` (modelo comentado com TODAS as entradas).
+  Chave desconhecida ou opção inválida = erro. `modo: demo` explícito; vídeo ausente em `modo: video` = erro
+  (não cai mais em DEMO sozinho). Hash da config no registro, calculado antes de resolver caminhos.
+- Notebook escolhe a config pelo campo `CONFIG` (formulário do Colab) ou `PLUMA_CONFIG`. Colab sem editar código:
+  `pluma-chamine.zip` em /content ou `REPO_URL`/Secret `PLUMA_REPO_URL`; se o import falhar após o pip, usa src/.
+- Bug 1: cache em `results/cache/mascaras-<hash>`; hash de sha256 do vídeo + detector/pesos/prompt/fps/trecho;
+  `identidade.json` conferido ao retomar; resume sem identidade = erro; máscaras órfãs apagadas; linha truncada
+  do frames.jsonl tolerada.
+- Bug 5: prompt `interior` (padrão) em `segmentation.segment_in_box`. Notebook 03 também usa.
+- Bug 6: `flow.advection_series` em todos os pares (DEMO: 299 de 299). Usa a máscara do quadro ANTERIOR
+  (o fluxo de Farnebäck está nas posições de g0; antes usava a do seguinte).
+- Bug 7: incerteza do vento pela faixa do nível usado (`wind.wind_from_config`); `consistente` = <NA> no 1º
+  quadro; figura do modelo usa o quadro da máscara (`video.read_frame`).
+- Fábricas `segmentation.build_detector/build_segmenter`, `synthetic.from_config`. `config/chaves.py` no .gitignore.
+- Testes: `tests/test_base_e0.py` (14). Suíte: 53 passaram. Notebook 02 em DEMO: K = 1,96 (verdade 2,0),
+  IoU modelo 0,89/0,86/0,85, iguais a antes. Notebook 03 em DEMO roda. Notebook 04: só a preparação foi testada.
+
+### Achados da E0 para etapas seguintes
+- **E4:** velocidade aparente pelo fluxo no DEMO = 0,13 m/s contra U·|sen Δ| = 2,6 m/s. O núcleo da pluma
+  sintética é saturado e sem textura (só a turbulência de 8% nas bordas se move), então a mediana na máscara
+  dá ~0. Já era assim antes (o código antigo não guardava a saída). Na E4: medir o fluxo só em pixels com
+  textura/gradiente (ou nas bordas) e validar contra U·|sen Δ| no sintético.
+- Conflito a decidir com o usuário: CLAUDE.md diz chaves só por variável/Secrets; o plano (E5) cita
+  `config/chaves.py`, que existe COM a chave do CDS. Por ora só foi posto no .gitignore.
+
+## Situação do usuário
+Ainda NÃO há vídeo próprio, coordenadas da câmera/chaminé, azimute nem data/hora.
+Por isso o projeto precisa de um **caso de exemplo** (E1) que rode de ponta a ponta e possa
+ser trocado pelos dados reais só mudando a configuração.
+
+## O que está bom (manter)
+- Física conferida à mão: `diffusion.py` (h(x)=sqrt((2K/U) x ln(L/x)), pico em L/e, constante da
+  área, K = e U w²/(8L)) e `uncertainty.py` (K ∝ U·mpp·|sen Δ| para os três estimadores).
+- Segue o guia: medidas aparentes x físicas (§7), sem deslocamento através de lacunas (§8),
+  compatibilidade de direção não é causa (§9), divisão por grupo (§4), registro (§10).
+- Tendência: Theil-Sen + bootstrap em blocos + exigência de duração >= 5 L/U.
+- Avaliação do detector com negativos (nb 04) e da SR contra bicúbico (nb 03).
+- Convenções u/v e "para/de onde" testadas; local -> UTC; chave só por Secrets/variável.
+- DEMO recupera K = 1,96 (verdade 2,0), IoU modelo x observado 0,85-0,89.
+
+## Bugs encontrados
+1. **Cache de máscaras sem identidade do vídeo** (`results/masks_cache`, `resume=True`, chave = nº
+   do quadro): ao trocar de vídeo, reaproveita máscaras do DEMO. O mais grave.
+2. **Caminhos relativos ao diretório de execução**: localmente o notebook roda em `notebooks/`, então
+   `data/pluma.mp4` vira `notebooks/data/pluma.mp4` e cai em DEMO sem avisar; no Colab o cwd é a raiz.
+3. **Colab exige editar código**: clone com `SEU_USUARIO/SEU_REPO`; parâmetros em célula de código.
+4. **Só uma pluma por quadro** (`segmentation.py:56` e `:73`, detecção de maior confiança).
+5. **Ponto positivo no centro da caixa** (`video.py:57`): em pluma inclinada/curva cai no céu.
+6. **Fluxo óptico só nos 41 primeiros quadros amostrados** (nb 02, célula 11).
+7. Menores: `REL_U` usa a faixa de 10 m mesmo com nível de 100 m; `consistente` = False no 1º quadro
+   (NaN >= 0,3); figura do modelo sobrepõe máscara do quadro do meio ao 1º quadro.
+8. **Incerteza de K incompleta**: só ± sistemático; `K_se` do ajuste descartado; dispersão entre
+   quadros não combinada.
+
+## O que falta (saídas do CLAUDE.md)
+- 1 Vídeo com caixa + máscara: não existe.
+- 3 Movimento: fluxo óptico só no início.
+- 4 K: incerteza incompleta.
+- 5 Mapa folium: não existe (`folium` nem está nas dependências).
+- 6 Direção x ERA5: existe em tabela; falta no mapa e ao longo do tempo.
+- Entradas: ERA5 só lê netCDF já baixado (cdsapi instalado, não usado); declinação manual;
+  azimute só numérico; sem arquivo de configuração.
+
+Atenção ao guia: K e mapa não estão no PDF; o §8 exige que trajetória/área prevista seja rotulada
+como **estimativa de modelo**. A câmera mede só a abertura VERTICAL: a largura horizontal no mapa
+exige hipótese extra (K_h = K_v, ou σy de Briggs), documentada em `docs/metodologia.md`.
+
+## Plano
+Cada etapa termina com `pytest` e o notebook 02 em DEMO (regra do CLAUDE.md).
+
+- **E0 Base.** Cache identificado por hash do vídeo + configuração; caminhos a partir da raiz do
+  projeto (local e Colab); `config/*.yaml` com TODAS as entradas (vídeo, lat/lon, azimute, data/hora,
+  fuso, vento, escala, opcionais) e notebooks só lendo a config; corrigir bugs 5-7; aviso claro
+  quando cair em DEMO.
+- **E1 Caso de exemplo + entradas geográficas.**
+  - `config/exemplo.yaml`: caso público usado até existirem os dados próprios. Critérios: licença
+    livre (preferir Wikimedia Commons), data e HORA conhecidas, chaminé identificável no mapa
+    (coordenadas), posição da câmera dedutível. Com câmera e chaminé conhecidas, o azimute sai do
+    rumo câmera->chaminé (`geometry.initial_bearing`), sem bússola.
+  - **Candidato escolhido (a confirmar):** URE Joinville Ambiental (usina de recuperação energética,
+    Joinville-SC). Vídeo de redes sociais com fumaça escura na chaminé, gravado por volta das 8h de
+    segunda-feira 24/11/2025 (hora local, UTC-3) segundo NSC Total:
+    https://www.nsctotal.com.br/?p=7735245 . Fazer: obter o vídeo (redes sociais/NSC), achar o
+    endereço e as coordenadas da chaminé (mapa/Street View), deduzir a posição da câmera pelos
+    marcos visíveis (se não der, registrar como hipótese com incerteza), ERA5 de 24/11/2025 10-12 UTC
+    (interpolar; o horário 'por volta das 8h' entra como incerteza de ±1 h).
+    Obter o vídeo: o usuário baixa manualmente e salva em `data/` (não versionado). Download
+    automático de redes sociais (ex.: yt-dlp) só se o usuário pedir. A config aceita caminho local;
+    para URL direta de arquivo, baixar e guardar com hash no registro.
+    Direitos: vídeo de terceiros, uso só acadêmico e privado; NÃO versionar no repositório público.
+  - **Vídeo obtido (23/11/2026):** `data/joinville_ure_2025-11-24.mp4` (desde a E0 o nome não importa:
+    o vídeo é escolhido em `video.arquivo` da config). Origem: YouTube do NSC Total
+    (https://www.youtube.com/watch?v=YtEJyJgVzCc, publicado em 25/11/2025). 14,1 s, 30 fps,
+    480x848 VERTICAL. Amostra de quadros em `data/_amostra_quadros.jpg`. Observado:
+    - câmera NA MÃO, com panorâmica e ZOOM no meio do vídeo -> escala (m/px) muda por quadro;
+      subtração de fundo não serve; o fluxo óptico mistura movimento da câmera com o da fumaça.
+      Precisa: estabilização (ORB/SIFT + homografia RANSAC fora da máscara da pluma, usando o
+      prédio) e escala por quadro a partir de uma referência fixa (topo da chaminé/prédio), ou
+      analisar só trechos sem zoom. Registrar os quadros descartados.
+    - fumaça cinza-escura contra céu NUBLADO cinza: bordas de baixo contraste.
+    - pluma sobe quase VERTICAL e se espalha (vento fraco): o modelo de pluma esbelta (U >= 1 m/s,
+      vento perpendicular à visada) provavelmente NÃO se aplica; K será no máximo ordem de
+      grandeza, e 14 s << 5 L/U deixa a tendência 'inconclusiva'. Dizer isso no relatório.
+    - pistas para localizar a câmera: estrada de cascalho subindo até o portão, cerca, placa da URE.
+    - serve bem para: detecção, segmentação, vídeo com sobreposição, medidas aparentes.
+  - Plano B se não houver vídeo adequado: **cenário semi-real** = coordenadas reais de uma chaminé
+    conhecida + ERA5 real de uma data/hora escolhida + vídeo sintético gerado COM esse vento. Testa a
+    cadeia inteira (ERA5, geometria, K, mapa) com verdade conhecida.
+  - `config/meu_video.yaml`: modelo vazio para os dados do usuário.
+  - Azimute em texto ("36° a partir do norte", magnético ou verdadeiro); declinação automática (WMM)
+    com opção manual; data/hora local -> UTC.
+- **E2 Várias plumas.** Todas as detecções; rastreio com ID (IoU + centroide,
+  `scipy.optimize.linear_sum_assignment`). Comparar SAM 2 quadro a quadro x modo vídeo do SAM 2
+  pelo IoU nas máscaras manuais e justificar a escolha.
+- **E3 Vídeo de saída** com caixa, máscara, ID e vetor de fluxo (H.264, toca no navegador/Colab).
+  - Exibir o vídeo DENTRO do notebook (player HTML5), localmente no VS Code e no Colab.
+  - Revisão de qualidade: grade com os piores quadros (sem detecção, IoU baixo com o anterior,
+    salto de área) e, se houver máscaras manuais, IoU por quadro. A máscara é proposta a revisar (§7).
+  - Se a detecção falhar no vídeo de exemplo (YOLO treinado em outras imagens), registrar a taxa
+    de falha e anotar quadros para re-treinar no notebook 04; não esconder quadros ruins.
+- **E4 Movimento** (descontar o movimento da câmera; ver vídeo de Joinville): fluxo óptico no vídeo inteiro, velocidade aparente, tendência da área; CSV por pluma.
+- **E5 ERA5 via cdsapi** (o código atual NÃO usa a conta: só lê um netCDF baixado à mão;
+  o usuário JÁ TEM conta e chave): download e cache (u10, v10, u100, v100, t2m, d2m, sp, blh) no ponto e
+  hora; vento manual como alternativa. ERA5 tem ~5 dias de atraso. Precisa de conta gratuita no
+  Copernicus CDS e aceite da licença do conjunto. Chave em `config/chaves.py` (decisão do usuário,
+  ver CLAUDE.md), com `~/.cdsapirc` ou variável de ambiente como alternativas.
+- **E6 K**: Monte Carlo sobre U, escala, Δ, erro do ajuste e dispersão entre quadros -> IC por pluma.
+- **E7 Mapa folium**: câmera, cone de visão, chaminé (dada ou estimada no raio da visada com faixa
+  de incerteza), seta do vento ERA5, direção observada, área afetada rotulada como modelo.
+- **E8** `docs/metodologia.md`, README. Teste no Colab é opcional (o usuário trabalha no VS Code).
+
+## Notas de ambiente
+- `.venv` usa Python 3.13 (Debian). Rodar sempre `.venv/bin/python -m pytest` e
+  `.venv/bin/python -m jupyter nbconvert --execute` a partir de `pluma-chamine/`.
+- Saídas do DEMO atual estão em `notebooks/results/` (consequência do bug 2).

@@ -1,0 +1,23 @@
+# segredos
+.env
+config/chaves.py
+*.key
+secrets*
+
+# dados pesados (não versionar)
+data/*
+!data/README.md
+results/*
+!results/.gitkeep
+*.mp4
+*.mov
+*.avi
+*.nc
+*.pt
+
+# python / jupyter
+.venv/
+__pycache__/
+*.egg-info/
+.ipynb_checkpoints/
+.pytest_cache/

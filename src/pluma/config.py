@@ -1,0 +1,177 @@
+"""Configuração de uma análise (arquivo YAML em config/): TODAS as entradas ficam aqui, não no notebook.
+
+- Chaves ausentes no YAML recebem o valor de PADRAO; chaves desconhecidas geram erro (pega erro de digitação).
+- `null` = não medido. Caminhos relativos partem da raiz do projeto (ver paths.py).
+- Nenhuma chave de API vai na config: elas vêm de variável de ambiente ou Secrets do Colab.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+from datetime import datetime
+from pathlib import Path
+
+import yaml
+
+from .paths import project_root, resolve
+
+# Valores padrão e documentação de cada entrada (o modelo comentado está em config/meu_video.yaml).
+PADRAO = {
+    "modo": "video",                       # "video" (dados reais) ou "demo" (vídeo sintético, só valida o código)
+    "video": {
+        "arquivo": None,                   # caminho do vídeo (relativo à raiz do projeto)
+        "fps_analise": 1.0,                # amostragem para área/rastreio
+        "t0_s": 0.0,                       # trecho analisado (s)
+        "t1_s": None,
+    },
+    "metadados": {                         # §3 do guia: origem e condições documentadas
+        "fonte": "", "local": "", "camera": "", "resolucao_fps": "", "condicoes_de_captura": "",
+        "data_hora_local": None,           # início do vídeo, horário LOCAL: "2025-11-24 08:00:00"
+        "fuso": "America/Sao_Paulo",
+        "incerteza_horario_s": None,
+    },
+    "camera": {
+        "lat": None, "lon": None,          # graus decimais (WGS84)
+        "incerteza_posicao_m": None,
+        "azimute_graus": None,             # para onde aponta o eixo da câmera
+        "azimute_referencia": "magnetico", # "magnetico" (bússola) ou "verdadeiro"
+        "declinacao_graus": None,          # leste positivo; Sudeste do Brasil ≈ -21
+        "hfov_graus": None,                # campo de visão horizontal
+        "sigma_azimute_graus": 5.0,
+        "sigma_declinacao_graus": 1.0,
+    },
+    "chamine": {
+        "lat": None, "lon": None,
+        "topo_xy_px": None,                # [x, y] do topo da chaminé no 1º quadro analisado
+        "altura_m": None,                  # escala por referência (preferida): altura real...
+        "altura_px": None,                 # ...e na imagem
+        "distancia_camera_m": None,        # escala alternativa (com hfov_graus)
+        "topo_m": None,                    # altura do topo acima do solo (corrige o vento pela lei de potência)
+        "diametro_m": None, "velocidade_saida_m_s": None, "temperatura_saida_C": None,
+    },
+    "pluma": {
+        "azimute_observado_graus": None,   # para onde a pluma vai, mesma referência de camera.azimute_referencia
+    },
+    "vento": {
+        "fonte": "manual",                 # "era5" ou "manual"
+        "era5_arquivo": None,              # netCDF já baixado
+        "u_m_s": None, "v_m_s": None,      # manual: u (leste) e v (norte), convenção "para onde vai"
+        "altura_ref_m": 10.0,
+        "incerteza_rel": 0.30,             # o ERA5 é média de ~28 km
+    },
+    "ambiente": {"temperatura_C": None, "orvalho_C": None},
+    "deteccao": {
+        "detector": "roboflow",            # "roboflow", "ultralytics" ou "fundo" (subtração de fundo; DEMO)
+        "roboflow_url": None,              # a chave vem de ROBOFLOW_API_KEY (variável ou Secrets)
+        "pesos_yolo": None,                # .pt para "ultralytics"
+        "conf_min": 0.25,
+    },
+    "segmentacao": {
+        "segmentador": "sam2",             # "sam2" ou "nenhum" (usa a máscara do detector ou a caixa)
+        "pesos_sam": "sam2.1_b.pt",
+        "prompt": "interior",              # "interior", "centro" ou "caixa" (ver segmentation.segment_in_box)
+        "pos_processamento": "largest",    # "none", "largest" ou "full"
+    },
+    "analise": {
+        "incerteza_rel_escala": 0.05,
+        "x_min_m": 0.0,                    # exclui a zona de empuxo perto da chaminé do ajuste
+        "bin_px": 8,
+        "referencia_dir": "data/referencia",   # máscaras feitas à mão: f<quadro de 6 dígitos>.png
+        "semente": 0,
+    },
+    "demo": {                              # só no modo demo: parâmetros do vídeo sintético
+        "duracao_s": 300.0, "fps": 2.0, "largura_px": 640, "altura_px": 360, "m_por_px": 0.375,
+        "fonte_xy_px": [50, 220], "delta_graus": 60.0, "tendencia": -0.25,
+    },
+}
+
+_ESCOLHAS = {
+    ("modo",): ("video", "demo"),
+    ("camera", "azimute_referencia"): ("magnetico", "verdadeiro"),
+    ("vento", "fonte"): ("era5", "manual"),
+    ("deteccao", "detector"): ("roboflow", "ultralytics", "fundo"),
+    ("segmentacao", "segmentador"): ("sam2", "nenhum"),
+    ("segmentacao", "prompt"): ("interior", "centro", "caixa"),
+    ("segmentacao", "pos_processamento"): ("none", "largest", "full"),
+}
+_CAMINHOS = (("video", "arquivo"), ("vento", "era5_arquivo"), ("analise", "referencia_dir"),
+             ("deteccao", "pesos_yolo"))
+
+
+class ConfigError(ValueError):
+    pass
+
+
+def _mesclar(base, novo, onde=""):
+    out = copy.deepcopy(base)
+    for k, v in (novo or {}).items():
+        if k not in base:
+            raise ConfigError(f"chave desconhecida na config: '{onde}{k}'. Válidas: {sorted(base)}")
+        if isinstance(base[k], dict):
+            if v is not None and not isinstance(v, dict):
+                raise ConfigError(f"'{onde}{k}' deve ser uma seção (dicionário).")
+            out[k] = _mesclar(base[k], v, f"{onde}{k}.")
+        else:
+            out[k] = v
+    return out
+
+
+def _data_hora(v):
+    if v is None or isinstance(v, datetime):
+        return v
+    try:
+        return datetime.fromisoformat(str(v))
+    except ValueError as e:
+        raise ConfigError(f"metadados.data_hora_local inválida: {v!r} (use 'AAAA-MM-DD HH:MM:SS', horário local).") from e
+
+
+def validar(cfg):
+    for chave, ok in _ESCOLHAS.items():
+        v = cfg
+        for k in chave:
+            v = v[k]
+        if v not in ok:
+            raise ConfigError(f"{'.'.join(chave)} = {v!r}; opções: {ok}")
+    v = cfg["vento"]
+    if cfg["vento"]["fonte"] == "manual" and (v["u_m_s"] is None) != (v["v_m_s"] is None):
+        raise ConfigError("vento manual: informe u_m_s E v_m_s (ou nenhum dos dois).")
+    for lado in ("camera", "chamine"):
+        lat, lon = cfg[lado]["lat"], cfg[lado]["lon"]
+        if lat is not None and not -90 <= float(lat) <= 90 or lon is not None and not -180 <= float(lon) <= 180:
+            raise ConfigError(f"{lado}: lat/lon fora da faixa (graus decimais).")
+    xy = cfg["chamine"]["topo_xy_px"]
+    if xy is not None and len(xy) != 2:
+        raise ConfigError("chamine.topo_xy_px deve ser [x, y].")
+    if cfg["modo"] == "video" and not cfg["video"]["arquivo"]:
+        raise ConfigError("modo 'video' exige video.arquivo (ou use modo: demo).")
+    return cfg
+
+
+def carregar(caminho, root=None, **sobrepor):
+    """Lê o YAML, completa com PADRAO, valida e resolve caminhos a partir da raiz do projeto.
+
+    `sobrepor`: seções a sobrepor (ex.: video={"fps_analise": 2}), útil em testes.
+    Devolve um dicionário; cfg["_origem"] guarda o arquivo e o hash do conteúdo efetivo (registro, §10).
+    """
+    root = Path(root) if root else project_root()
+    p = resolve(caminho, root)
+    if not p.is_file():
+        raise FileNotFoundError(f"config não encontrada: {p}")
+    bruto = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    if not isinstance(bruto, dict):
+        raise ConfigError(f"{p}: o YAML deve ser um dicionário de seções.")
+    cfg = _mesclar(_mesclar(PADRAO, bruto), sobrepor)
+    cfg["metadados"]["data_hora_local"] = _data_hora(cfg["metadados"]["data_hora_local"])
+    validar(cfg)
+    h = hash_config(cfg)  # antes de resolver os caminhos: o hash não depende da máquina
+    for sec, k in _CAMINHOS:
+        cfg[sec][k] = resolve(cfg[sec][k], root)
+    cfg["_origem"] = dict(arquivo=str(p), raiz=str(root), sha256_12=h)
+    return cfg
+
+
+def hash_config(cfg):
+    """Hash curto do conteúdo efetivo (sem a seção _origem)."""
+    s = json.dumps({k: v for k, v in cfg.items() if k != "_origem"}, sort_keys=True, default=str)
+    return hashlib.sha256(s.encode()).hexdigest()[:12]
