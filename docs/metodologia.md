@@ -10,6 +10,21 @@ $$U=\sqrt{u^2+v^2},\qquad \theta_{\text{para}}=\operatorname{atan2}(u,v)\bmod 36
 
 Conferência: $u>0,v=0$ → sopra **para leste** (90°), vem de 270°. O ERA5 fornece o vento a 10 m e a 100 m; para a altura do topo da chaminé usa-se lei de potência $U(z)=U_{ref}(z/z_{ref})^p$ (expoentes EPA ISC3 por classe de estabilidade) ou o nível de 100 m. O ERA5 é uma média de grade (~28 km, horária): não descreve o microambiente. O notebook 02 reporta a dispersão do vento entre as 4 células vizinhas e a usa na incerteza. Horários: o vídeo é local, o ERA5 é UTC (`wind.local_to_utc`).
 
+**Horas vizinhas e vento observado (E5).**
+- **ERA5 nas horas cheias vizinhas** (hora do vídeo ± 1 h; Joinville: 10, 11 e 12 UTC, `wind.era5_horas`). A faixa de velocidade e a dispersão de direção entre as horas representam a incerteza do horário ("por volta das 8h"). Em Joinville, a 100 m: 2,09 → 0,92 → 1,10 m/s, vindo de 165° → 179° → 220°.
+- **Estações** (`pluma.observado`):
+  - estação automática do INMET, pelo arquivo anual de dados históricos (só a estação é guardada em `data/inmet/`; o ZIP é apagado);
+  - METAR do aeroporto, pelo Iowa Environmental Mesonet (`data/metar/`).
+  - Joinville: **não há estação do INMET chamada "Joinville" no arquivo de 2025**. A mais próxima com dados é a A851 Itapoá (31 km, litoral, 6 m); as outras ficam a 67 km ou mais, na serra ou em outra bacia. O METAR é do SBJV (aeroporto de Joinville, 10 km da URE).
+- **Comparação equivalente**: o observado (10 m) é comparado com o ERA5 a 10 m **no local da estação**, não no da chaminé.
+- **Calmo**: abaixo de 0,5 m/s (~1 kt, limiar de anemômetro) a direção medida não tem sentido e é ignorada. O METAR também arredonda em nós (1 kt ≈ 0,5 m/s).
+- **Resultado em Joinville (24/11/2025, 10–12 UTC)**:
+  - vento fraco e variável nas duas estações (INMET 0,0–1,2 m/s; SBJV calmo, depois 1,5 m/s de 220° e de 150°);
+  - chuva fraca, névoa e teto de 400 pés no METAR, coerente com tcc = 1 e umidade de 97%;
+  - o ERA5 a 10 m no local das estações erra a velocidade em até ~1,5 m/s e a **direção em 90°–166°** (quase oposta).
+  - Com vento tão fraco, a direção do ERA5 não representa o local. Isso confirma o aviso de "direção mal definida" (dispersão de 126° entre células) e reforça que a parte C não se aplica nesse caso.
+- **Direção observada no vídeo × estações**: o lado esperado na imagem é calculado pelo vento de cada estação na hora do vídeo e comparado com o fluxo lateral de cada trecho. Com o SBJV às 11 UTC (de 220°) o esperado é "direita": o trecho 0 bate e o trecho 1 sai oposto. Mas |sen Δ| = 0,27, quase na linha de visada, então o lado esperado é pouco definido, e o vento observado varia de hora em hora.
+
 ## 2. Geometria câmera-vento
 
 - **Declinação magnética:** a bússola dá norte magnético; o ERA5 usa norte verdadeiro. $\theta_{verd}=\theta_{mag}+D$ (leste positivo). No Sudeste do Brasil $D$ é da ordem de −20°: ignorar isso erra Δ em ~20°. Calcule o valor exato (NOAA WMM ou Observatório Nacional).

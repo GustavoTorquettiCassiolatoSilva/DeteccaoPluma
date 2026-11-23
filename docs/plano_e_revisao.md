@@ -10,7 +10,7 @@ atualize a seção "Estado" ao fim de cada etapa.
 - [x] E2 Várias plumas e rastreio (23/11/2026; SAM 2 em vídeo como padrão, IDs por chaminé; sem vídeo real com 2+ plumas, verificado no DEMO de duas plumas)
 - [x] E3 Vídeo de saída com sobreposição (23/11/2026; MP4 H.264 + GIF no notebook)
 - [x] E4 Movimento por trecho (23/11/2026; fluxo por textura, câmera descontada, subida, seta no vídeo, trechos como janelas)
-- [ ] E5 Vento ERA5 das horas vizinhas + INMET (estação de Joinville) + METAR SBJV
+- [x] E5 Vento ERA5 das horas vizinhas + INMET (A851 Itapoá: não há estação "Joinville" em 2025) + METAR SBJV (23/11/2026)
 - [ ] E3b Comparação de detectores (YOLO atual, 1-2 modelos públicos do Roboflow Universe, SAM 3)
 - [ ] E5b Super-resolução em volta da pluma (avaliada no notebook 03)
 - [ ] E5c Opacidade por Beer-Lambert (teste de conservação; opacidade como semente do SAM 2)
@@ -26,8 +26,25 @@ atualize a seção "Estado" ao fim de cada etapa.
    marcados como descartados).
 3. Ordem das etapas: E4+E5 -> E3b -> E5b -> E5c -> E6 -> E7 -> E8 (detalhes em "Plano").
 
-Próximo passo: E5 (E4 feita e commitada) (plano aprovado em 23/11/2026; commit ao fim de cada parte, E4 e depois E5,
+Próximo passo: E3b (comparação de detectores; escolher com o usuário 1-2 modelos públicos do Roboflow Universe). E4 e E5 feitas e commitadas (plano aprovado em 23/11/2026; commit ao fim de cada parte, E4 e depois E5,
 porque o computador do usuário está instável).
+
+### Estado da E5 (23/11/2026)
+- `pluma.observado`: INMET (arquivo anual; `obter_inmet` guarda só a estação e apaga o ZIP; `ler_inmet`), METAR do IEM
+  (`obter_metar`, `ler_metar`), `comparar_com_era5` (ERA5 a 10 m no local da estação), `dif_angular`, `distancia_km`.
+  `wind.era5_horas` (tabela das horas vizinhas + faixa/dispersão). Config: `vento.inmet_estacao`, `inmet_dir`,
+  `metar_estacao`, `metar_dir` (Joinville: A851 e SBJV). Dados em data/inmet/ (só o CSV da A851) e data/metar/.
+- Notebook 02: nova célula B2 (ERA5 10/11/12 UTC; vento observado × ERA5; direção observada no vídeo por trecho ×
+  vento das estações; calmo < 0,5 m/s); registro com `vento_horas` e `vento_observado`. Saída vento_observado_x_era5.csv.
+- **Não há estação do INMET "Joinville" no arquivo de 2025** (o código A851 é Itapoá). A851 é a mais próxima com dados
+  (31 km, litoral); as seguintes estão a 67-95 km (Rio Negrinho, Itajaí, Morretes, Indaial, Curitiba).
+- Joinville, 24/11/2025: ERA5 100 m 2,09 / 0,92 / 1,10 m/s de 165° / 179° / 220° (10/11/12 UTC). INMET A851: 0,0 / 0,1 /
+  1,2 m/s (calmo às 10 e 11). SBJV: calmo / 1,5 m/s de 220° / 1,5 m/s de 150°, chuva fraca e névoa, teto 400 pés. O ERA5 a
+  10 m no local das estações erra a direção em 90°–166° e a velocidade em até ~1,5 m/s: vento fraco e variável; a
+  direção do ERA5 não representa o local (confirma a "direção mal definida" e a parte C não se aplica).
+  Direção no vídeo × SBJV (11 UTC, esperado "direita", |sen Δ| = 0,27): trecho 0 compatível, trecho 1 oposto.
+- Verificação: 136 testes (tests/test_vento_e5.py: 5, sem rede); DEMO K = 1,96 e 1,97 (iguais; B2 pulada: vento manual);
+  Joinville IoU 0,806 (igual). Execuções: pluma-20261123T223934Z (DEMO), -224043Z (duas plumas), -224230Z (Joinville).
 
 ### Estado da E4 (23/11/2026)
 - `pluma.flow`: `passa_alta` (σ 12 px), `pixels_validos` (textura + variação temporal + ida e volta), `fluxo_textura`
