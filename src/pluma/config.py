@@ -57,6 +57,9 @@ PADRAO = {
         "topo_m": None,                    # altura do topo acima do solo (corrige o vento pela lei de potência)
         "diametro_m": None, "velocidade_saida_m_s": None, "temperatura_saida_C": None,
     },
+    "chamines": [],                        # VÁRIAS plumas: lista de chaminés, cada uma com "id" e as chaves de `chamine`.
+                                           # Vazia = uma chaminé só (a seção `chamine`). A 1ª é a PRINCIPAL (escala,
+                                           # geometria, vento e K). A identidade de cada pluma é a sua chaminé.
     "pluma": {
         "azimute_observado_graus": None,   # para onde a pluma vai, mesma referência de camera.azimute_referencia
     },
@@ -85,11 +88,21 @@ PADRAO = {
                                            # (vídeo de perto: a pluma pode passar de 35%; aumentar aqui)
         "semente_cobertura_min": 0.3,      # fração mínima coberta da região logo acima da chaminé (0 = desliga)
         "semente_raio_px": 8.0,            # raio dessa região (px no 1º trecho; escala com o zoom)
+        "semente_quadro": "meio",          # onde tentar as sementes automáticas: "meio" (padrão) ou "inicio" do trecho
         "pesos_sam": "sam2.1_b.pt",
         "prompt": "interior",              # "interior", "centro" ou "caixa" (ver segmentation.segment_in_box)
         "pesos_sam3": "sam3.pt",           # SAM 3 (huggingface.co/facebook/sam3), em modelos/
         "texto_sam3": "smoke",             # prompt de texto do SAM 3
         "pos_processamento": "largest",    # "none", "largest" ou "full"
+    },
+    "plumas": {                            # identidade de várias plumas (pluma.plumas)
+        "raio_assoc_px": 20.0,             # máscara a até isso (px × zoom) do topo de uma chaminé pertence a ela
+        "area_min_frac": 0.002,            # plumas SEM chaminé menores que isso (fração do quadro) = ruído
+        "iou_min": 0.1,                    # rastreio húngaro (plumas sem chaminé): aceita par com IoU >= isso...
+        "dist_max_px": 80.0,               # ...ou centroides a menos disso
+        "max_gap_s": 2.0,                  # sem observação por mais que isso, a trilha termina (não se interpola)
+        "dist_fragmento_px": 15.0,         # pedaço solto a até isso (px × zoom) de uma pluma = fragmento dela (fora da máscara)
+        "min_obs": 3,                      # pluma sem chaminé vista em menos quadros que isso = transitória (só contada)
     },
     "analise": {
         "incerteza_rel_escala": 0.05,
@@ -102,6 +115,7 @@ PADRAO = {
     "demo": {                              # só no modo demo: parâmetros do vídeo sintético
         "duracao_s": 300.0, "fps": 2.0, "largura_px": 640, "altura_px": 360, "m_por_px": 0.375,
         "fonte_xy_px": [50, 220], "delta_graus": 60.0, "tendencia": -0.25,
+        "plumas_extras": [],               # outras plumas: [{fonte_xy_px: [x, y], L0_fator: 0.7}] (DEMO de várias plumas)
     },
 }
 
@@ -114,6 +128,7 @@ _ESCOLHAS = {
     ("segmentacao", "prompt"): ("interior", "centro", "caixa"),
     ("segmentacao", "pos_processamento"): ("none", "largest", "full"),
     ("segmentacao", "modo"): ("video", "quadro"),
+    ("segmentacao", "semente_quadro"): ("meio", "inicio"),
 }
 _CAMINHOS = (("video", "arquivo"), ("vento", "era5_arquivo"), ("vento", "era5_dir"), ("analise", "referencia_dir"),
              ("segmentacao", "sementes_dir"),
@@ -136,6 +151,32 @@ def _mesclar(base, novo, onde=""):
         else:
             out[k] = v
     return out
+
+
+def _normalizar_chamines(cfg, bruto):
+    """`chamines` (lista) e `chamine` (forma antiga, uma só) -> sempre uma lista com id; `chamine` = a principal."""
+    lista = cfg["chamines"]
+    if lista and "chamine" in bruto:
+        raise ConfigError("use `chamines` (lista) OU `chamine` (uma só), não os dois.")
+    if not isinstance(lista, list):
+        raise ConfigError("`chamines` deve ser uma lista de chaminés.")
+    if not lista:
+        lista = [dict(id="C1", **cfg["chamine"])]
+    norm = []
+    for i, c in enumerate(lista):
+        if not isinstance(c, dict):
+            raise ConfigError(f"chamines[{i}] deve ser um dicionário.")
+        c = dict(c)
+        cid = str(c.pop("id", f"C{i + 1}"))
+        if not cid or any(ch in cid for ch in "/\\ ."):
+            raise ConfigError(f"chamines[{i}]: id inválido {cid!r} (sem espaço, ponto ou barra: vira nome de arquivo).")
+        norm.append(dict(id=cid, **_mesclar(PADRAO["chamine"], c, f"chamines[{i}].")))
+    ids = [c["id"] for c in norm]
+    if len(set(ids)) != len(ids):
+        raise ConfigError(f"ids de chaminé repetidos: {ids}")
+    cfg["chamines"] = norm
+    cfg["chamine"] = dict(norm[0])          # a principal
+    return cfg
 
 
 def _data_hora(v):
@@ -161,9 +202,10 @@ def validar(cfg):
         lat, lon = cfg[lado]["lat"], cfg[lado]["lon"]
         if lat is not None and not -90 <= float(lat) <= 90 or lon is not None and not -180 <= float(lon) <= 180:
             raise ConfigError(f"{lado}: lat/lon fora da faixa (graus decimais).")
-    xy = cfg["chamine"]["topo_xy_px"]
-    if xy is not None and len(xy) != 2:
-        raise ConfigError("chamine.topo_xy_px deve ser [x, y].")
+    for c in cfg["chamines"]:
+        xy = c["topo_xy_px"]
+        if xy is not None and len(xy) != 2:
+            raise ConfigError(f"chaminé {c['id']}: topo_xy_px deve ser [x, y].")
     tr = cfg["video"]["trechos"]
     if tr is not None and tr != "auto":
         if not isinstance(tr, list) or not tr:
@@ -210,6 +252,7 @@ def carregar(caminho, root=None, **sobrepor):
     if not isinstance(bruto, dict):
         raise ConfigError(f"{p}: o YAML deve ser um dicionário de seções.")
     cfg = _mesclar(_mesclar(PADRAO, bruto), sobrepor)
+    cfg = _normalizar_chamines(cfg, bruto)
     cfg["metadados"]["data_hora_local"] = _data_hora(cfg["metadados"]["data_hora_local"])
     validar(cfg)
     h = hash_config(cfg)  # antes de resolver os caminhos: o hash não depende da máquina

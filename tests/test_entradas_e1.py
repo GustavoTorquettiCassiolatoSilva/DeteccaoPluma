@@ -121,17 +121,25 @@ def test_trechos_parados_e_zoom_entre_trechos(tmp_path):
     assert tr[0]["zoom"] == 1.0 and tr[1]["zoom"] == pytest.approx(1.6, abs=0.02)
     _, M = _transforma(_cena(1), 1.6, 30)
     assert tr[1]["fonte_xy_px"] == pytest.approx(tuple(M @ [80, 100, 1]), abs=1.5)
-    R = camera.register_frames(p, [0, 10, 40], 0, (80, 100), y0_frac=0.2)
+    R = camera.register_frames(p, [0, 10, 40], 0, (80, 100), y0_frac=0.2, pontos={"A": (80, 100), "B": (40, 150)})
     assert R.zoom.tolist() == pytest.approx([1.0, 1.0, 1.6], abs=0.02)
+    assert (R.fx_A == R.fonte_x).all() and R.fy_B.iloc[2] == pytest.approx((M @ [40, 150, 1])[1], abs=1.5)
 
 
 def test_process_segments_junta_trechos_com_caches_separados(tmp_path):
     p = _video_com_zoom(tmp_path / "z.mp4")
-    det = lambda fr: Detection((0, 0, 160, 240), 0.9, fr.mean(axis=2) > 128)
+
+    class Det:
+        def detect_all(self, fr):
+            m = fr.mean(axis=2) > 128
+            return [Detection((0, 0, 160, 240), 0.9, m)]
+
     trs = [dict(t0_s=0, t1_s=1.9, zoom=1.0, fonte_xy_px=(80, 100)), dict(t0_s=3.1, t1_s=4.9, zoom=1.6, fonte_xy_px=(90, 110))]
-    df, pastas = vid.process_segments(p, trs, det, tmp_path / "res", target_fps=5)
-    assert set(df.trecho) == {0, 1} and df.groupby("trecho").zoom.first().tolist() == [1.0, 1.6]
-    assert len(set(pastas.values())) == 2 and all(vid.load_mask(pastas[f], f) is not None for f in df.frame)
+    df, pastas, ev = vid.process_segments(p, trs, Det(), tmp_path / "res", target_fps=5, chamines=["C1"],
+                                          assoc=dict(raio_assoc_px=500))
+    assert set(df.trecho) == {0, 1} and set(df.pluma) == {"C1"}
+    assert df.groupby("trecho").zoom.first().tolist() == [1.0, 1.6]
+    assert len(set(pastas.values())) == 2 and all(vid.load_mask_file(a) is not None for a in df.arquivo.dropna())
     assert vid.load_mask(next(iter(pastas.values())), 99999) is None
 
 

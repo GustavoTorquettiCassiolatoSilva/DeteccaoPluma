@@ -61,7 +61,8 @@ def _noise(p: SyntheticPlume):
     return n / n.std()
 
 
-def render(p: SyntheticPlume, t, bg, noise):
+def alpha(p: SyntheticPlume, t, noise):
+    """Opacidade (H, W) da pluma no instante t (0 = céu, A_MAX = núcleo)."""
     H, W = p.height, p.width
     sx, sy = p.source_xy
     X, Y = np.meshgrid(np.arange(W), np.arange(H))
@@ -75,24 +76,45 @@ def render(p: SyntheticPlume, t, bg, noise):
     shift = int(p.U * p.sin_delta * t / p.mpp) % W
     field = np.roll(noise, shift * p.direction, axis=1)[:, :W]
     ratio = np.clip(ratio * (1 + p.turb * field), 0, None)
-    a = (A_MAX / (1 + np.exp(-6 * (ratio - 1))))[..., None]  # borda nítida em ratio = 1
-    rng = np.random.default_rng(p.seed + int(t * 1000))
+    return A_MAX / (1 + np.exp(-6 * (ratio - 1)))  # borda nítida em ratio = 1
+
+
+def render(p: SyntheticPlume, t, bg, noise):
+    return render_multi([p], t, bg, [noise])
+
+
+def render_multi(ps, t, bg, noises):
+    """Várias plumas sobre o mesmo fundo: opacidade total = 1 - prod(1 - a_i) (igual a `render` com uma só)."""
+    if len(ps) == 1:   # uma pluma: exatamente a conta antiga (DEMO idêntico bit a bit)
+        a = alpha(ps[0], t, noises[0])
+    else:
+        a = (1 - np.prod([1 - alpha(p, t, n) for p, n in zip(ps, noises)], axis=0)).astype(np.float32)
+    a = a[..., None]
+    H, W = ps[0].height, ps[0].width
+    rng = np.random.default_rng(ps[0].seed + int(t * 1000))
     frame = bg * (1 - a) + PLUME_RGB * a + rng.normal(0, 1.2, (H, W, 3))
     return np.clip(frame, 0, 255).astype(np.uint8)
 
 
-def make_video(path, p: SyntheticPlume):
-    """Grava o vídeo e devolve (fundo, limiar, tabela de verdade)."""
-    bg, noise = background(p), _noise(p)
+def make_video(path, p: SyntheticPlume, extras=()):
+    """Grava o vídeo e devolve (fundo, limiar, tabela de verdade). `extras`: outras plumas (SyntheticPlume) no
+    mesmo quadro; a tabela de verdade é da principal (`p`)."""
+    ps = [p, *extras]
+    bg, noises = background(p), [_noise(q) for q in ps]
     w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), p.fps, (p.width, p.height))
     rows = []
     for i in range(int(p.duration * p.fps)):
         t = i / p.fps
-        w.write(cv2.cvtColor(render(p, t, bg, noise), cv2.COLOR_RGB2BGR))
+        w.write(cv2.cvtColor(render_multi(ps, t, bg, noises), cv2.COLOR_RGB2BGR))
         L = p.L_at(t)
         rows.append(dict(t_s=t, L_true=L, A_true_m2=area_model(p.K, L, p.U)))
     w.release()
     return bg, detection_threshold(bg), pd.DataFrame(rows)
+
+
+def truth_mask(p: SyntheticPlume, t, noise=None):
+    """Máscara verdadeira da pluma (opacidade acima da metade, a borda visível do modelo)."""
+    return alpha(p, t, _noise(p) if noise is None else noise) > A_MAX / 2
 
 
 def from_config(demo: dict) -> SyntheticPlume:
@@ -101,3 +123,12 @@ def from_config(demo: dict) -> SyntheticPlume:
                           height=int(demo["altura_px"]), mpp=float(demo["m_por_px"]),
                           source_xy=tuple(int(v) for v in demo["fonte_xy_px"]), delta_deg=float(demo["delta_graus"]),
                           trend=float(demo["tendencia"]))
+
+
+def extras_from_config(demo: dict, base: SyntheticPlume):
+    """Plumas extras do DEMO (seção demo.plumas_extras): mesma câmera e vento, outra fonte e outro L."""
+    out = []
+    for i, e in enumerate(demo.get("plumas_extras") or []):
+        out.append(SyntheticPlume(**{**base.__dict__, "source_xy": tuple(int(v) for v in e["fonte_xy_px"]),
+                                     "L0": base.L0 * float(e.get("L0_fator", 1.0)), "seed": base.seed + 101 * (i + 1)}))
+    return out

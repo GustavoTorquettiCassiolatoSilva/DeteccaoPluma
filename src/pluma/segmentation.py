@@ -27,15 +27,26 @@ def _extract_predictions(api_result):
     return []
 
 
-class RoboflowDetector:
-    """YOLO hospedado no Roboflow (workflow). A chave vem de Secrets/variável de ambiente, nunca do código."""
+def _melhor(dets):
+    """A detecção de maior confiança (ou None): interface antiga de uma pluma só."""
+    return max(dets, key=lambda d: d.conf) if dets else None
 
-    def __init__(self, url, api_key, timeout=120, retries=2):
+
+class RoboflowDetector:
+    """YOLO hospedado no Roboflow (workflow). A chave vem de Secrets/variável de ambiente, nunca do código.
+
+    detect_all devolve TODAS as caixas com confiança >= conf_min (várias plumas); __call__, só a melhor.
+    """
+
+    def __init__(self, url, api_key, timeout=120, retries=2, conf_min=0.0):
         if not url or not api_key:
             raise ValueError("Defina a URL do workflow e a chave (Secrets do Colab ou ROBOFLOW_API_KEY).")
-        self.url, self.api_key, self.timeout, self.retries = url, api_key, timeout, retries
+        self.url, self.api_key, self.timeout, self.retries, self.conf_min = url, api_key, timeout, retries, conf_min
 
     def __call__(self, frame_rgb):
+        return _melhor(self.detect_all(frame_rgb))
+
+    def detect_all(self, frame_rgb):
         import requests
 
         ok, buf = cv2.imencode(".jpg", cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 92])
@@ -51,11 +62,14 @@ class RoboflowDetector:
                 if attempt == self.retries:
                     raise
                 time.sleep(2**attempt)
-        if not preds:
-            return None
-        p = max(preds, key=lambda q: float(q.get("confidence", 0)))
-        xc, yc, w, h = (float(p[k]) for k in ("x", "y", "width", "height"))
-        return Detection((xc - w / 2, yc - h / 2, xc + w / 2, yc + h / 2), float(p.get("confidence", 0)))
+        out = []
+        for p in preds:
+            c = float(p.get("confidence", 0))
+            if c < self.conf_min:
+                continue
+            xc, yc, w, h = (float(p[k]) for k in ("x", "y", "width", "height"))
+            out.append(Detection((xc - w / 2, yc - h / 2, xc + w / 2, yc + h / 2), c))
+        return sorted(out, key=lambda d: -d.conf)
 
 
 class UltralyticsDetector:
@@ -67,19 +81,24 @@ class UltralyticsDetector:
         self.model, self.conf, self.imgsz, self.device = YOLO(weights), conf, imgsz, device
 
     def __call__(self, frame_rgb):
+        return _melhor(self.detect_all(frame_rgb))
+
+    def detect_all(self, frame_rgb):
         r = self.model.predict(frame_rgb, conf=self.conf, imgsz=self.imgsz, device=self.device, verbose=False)[0]
         if r.boxes is None or len(r.boxes) == 0:
-            return None
-        i = int(r.boxes.conf.argmax())
-        x1, y1, x2, y2 = r.boxes.xyxy[i].cpu().numpy().tolist()
-        mask = None
-        if r.masks is not None:
-            m = r.masks.data[i].cpu().numpy()
-            H, W = frame_rgb.shape[:2]
-            if m.shape != (H, W):
-                m = cv2.resize(m.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST)
-            mask = m.astype(bool)
-        return Detection((x1, y1, x2, y2), float(r.boxes.conf[i]), mask)
+            return []
+        H, W = frame_rgb.shape[:2]
+        out = []
+        for i in range(len(r.boxes)):
+            x1, y1, x2, y2 = r.boxes.xyxy[i].cpu().numpy().tolist()
+            mask = None
+            if r.masks is not None:
+                m = r.masks.data[i].cpu().numpy()
+                if m.shape != (H, W):
+                    m = cv2.resize(m.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST)
+                mask = m.astype(bool)
+            out.append(Detection((x1, y1, x2, y2), float(r.boxes.conf[i]), mask))
+        return sorted(out, key=lambda d: -d.conf)
 
 
 class Sam2Segmenter:
@@ -228,6 +247,15 @@ class BackgroundDiffDetector:
         return cls(np.median(np.stack(frames), axis=0).astype(np.uint8), **kw)
 
     def __call__(self, frame_rgb):
+        """Só o maior componente (interface antiga, uma pluma)."""
+        d = self._diff(frame_rgb)
+        if d is None:
+            return None
+        m = largest_component(d)
+        ys, xs = np.nonzero(m)
+        return Detection((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), 1.0, m)
+
+    def _diff(self, frame_rgb):
         d = np.abs(cv2.GaussianBlur(frame_rgb, (5, 5), 0).astype(np.float32) - self.bg).mean(axis=2)
         tau = self.tau
         if tau is None:
@@ -235,11 +263,23 @@ class BackgroundDiffDetector:
 
             tau = max(float(threshold_otsu(d)), 8.0)
         m = d > tau
-        if m.sum() < self.min_area_frac * m.size:
-            return None
-        m = largest_component(m)
-        ys, xs = np.nonzero(m)
-        return Detection((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), 1.0, m)
+        return None if m.sum() < self.min_area_frac * m.size else m
+
+    def detect_all(self, frame_rgb):
+        """Cada componente conexo com área >= min_area_frac do quadro é uma detecção (várias plumas)."""
+        d = self._diff(frame_rgb)
+        if d is None:
+            return []
+        lab, n = ndi.label(d)
+        out = []
+        for i in range(1, n + 1):
+            m = lab == i
+            if m.sum() < self.min_area_frac * m.size:
+                continue
+            m = largest_component(m)  # fecha buracos pequenos, como no modo antigo
+            ys, xs = np.nonzero(m)
+            out.append(Detection((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), 1.0, m))
+        return sorted(out, key=lambda x: -int(x.mask.sum()))
 
 
 def build_detector(det: dict, video_path=None, background=None, tau=None, api_key=None, sam3_cfg=None):
@@ -251,8 +291,8 @@ def build_detector(det: dict, video_path=None, background=None, tau=None, api_ke
 
     kind = det["detector"]
     if kind == "roboflow":
-        return (RoboflowDetector(det["roboflow_url"], api_key),
-                dict(detector="roboflow", url=det["roboflow_url"], envio="JPEG q=92"))
+        return (RoboflowDetector(det["roboflow_url"], api_key, conf_min=float(det["conf_min"])),
+                dict(detector="roboflow", url=det["roboflow_url"], envio="JPEG q=92", conf_min=float(det["conf_min"])))
     if kind == "ultralytics":
         w = det["pesos_yolo"]
         if not w or not Path(w).exists():

@@ -7,7 +7,7 @@ atualize a seção "Estado" ao fim de cada etapa.
 ## Estado
 - [x] E0 Base corrigida (23/11/2026)
 - [x] E1 Caso de exemplo + entradas geográficas (23/11/2026; coordenadas estimadas no Google Maps/Street View (mar/2025), não medidas no local; segmentação resolvida na E2)
-- [~] E2 Várias plumas e rastreio (adiantado: comparação de segmentação no notebook 05, aguardando anotações)
+- [x] E2 Várias plumas e rastreio (23/11/2026; SAM 2 em vídeo como padrão, IDs por chaminé; sem vídeo real com 2+ plumas, verificado no DEMO de duas plumas)
 - [ ] E3 Vídeo de saída com sobreposição
 - [ ] E4 Movimento
 - [ ] E5 ERA5 via cdsapi
@@ -15,7 +15,37 @@ atualize a seção "Estado" ao fim de cada etapa.
 - [ ] E7 Mapa folium
 - [ ] E8 Documentação (Colab opcional)
 
-Próximo passo: plano da E2 restante (várias plumas com ID), a apresentar ao usuário antes de começar.
+Próximo passo: E3 (vídeo de saída com caixa, máscara e ID de cada pluma). Pendente fora das etapas: pesos do SAM 3
+(`modelos/sam3.pt`, com o usuário).
+
+### Estado da E2 (23/11/2026, fechamento)
+Decisões do usuário (plano aprovado em 23/11/2026): (1) config com lista `chamines` (a forma antiga `chamine` continua
+aceita, como lista de um item; a 1ª é a principal); (2) partes B (vento/direção) e C (K) só na pluma principal nesta
+etapa; (3) semente no MEIO do trecho por padrão (`segmentacao.semente_quadro: meio|inicio`).
+- `pluma.plumas` (novo): identidade = chaminé de origem (máscara -> chaminé mais próxima até `raio_assoc_px` × zoom; topo de
+  cada chaminé levado a cada quadro por `camera.register_frames(..., pontos=)`). Plumas sem chaminé (modo quadro): rastreio
+  húngaro (1 − IoU + d/`dist_max_px`, sem atravessar lacunas > `max_gap_s`); fragmentos a ≤ `dist_fragmento_px` de uma
+  pluma ficam fora da máscara; trilhas vistas em < `min_obs` quadros são "transitórias". Eventos (`eventos_plumas.csv`):
+  fusao_na_saida, fragmento, transitoria, contato. IDs nunca são trocados. Parâmetros na seção `plumas` da config.
+- Modo vídeo: uma semente por chaminé (`sementes.escolher_multi`), propagação multiobjeto do SAM 2 com ordem refeita pelo
+  índice do objeto (o ultralytics descarta objetos vazios). Cliques por pluma: `f<quadro>_<id>.json`.
+- Modo quadro: `detect_all` nos detectores; `video.process_segments` devolve (df, pastas, eventos); máscaras em
+  `<cache>/plumas/f{q}_{id}.png`.
+- DEMO de duas plumas: `config/demo_duas_plumas.yaml` (`demo.plumas_extras`; com uma pluma o vídeo é idêntico ao de antes).
+- Notebook 02: tabela por pluma, eventos, partes B/C na principal. Notebook 05 adaptado à nova API.
+- Verificação (23/11/2026):
+  - Testes: 111 passaram (tests/test_plumas.py: 6; tests/test_sementes.py: 8).
+  - DEMO uma pluma (pluma-20261123T175017Z): só C1, 300/300 quadros; K = 1,96; IoU 0,89/0,86/0,85 (igual a antes).
+  - DEMO duas plumas (pluma-20261123T175105Z): principal e secundaria em 300/300 quadros; IoU de cada ID com a sua pluma
+    verdadeira 0,74–0,95 e ~0 com a outra; K da principal 1,97; eventos: só fragmentos (49 e 19 quadros) e 7 transitórias
+    de 1–2 quadros (nenhuma pluma espúria reportada).
+  - Joinville, modo vídeo (pluma-20261123T175202Z): sementes automáticas no meio dos trechos (quadros 60 e 396) rejeitadas
+    (SAM 3 sem pesos; detecção no 60 cobre 38% do quadro = céu; nada no 396) -> cliques nos quadros 0 e 378. C1 em todos os
+    quadros; IoU fora das sementes 0,806 (48: 0,77; 96: 0,69; 420: 0,96), igual a antes. Notebook 05
+    (seg-20261123T175808Z): SAM 2 vídeo 0,806, limiar 0,36, YOLO + SAM 2 0,237 (iguais). Cópias executadas dos notebooks
+    nas pastas de resultados.
+- Limitações: não há vídeo real com mais de uma pluma; o modo vídeo não descobre plumas novas (só as das chaminés da config);
+  a semente no meio só ajuda quando há semente automática válida nesse quadro (em Joinville caiu nos cliques do início).
 
 ### Estado em 23/11/2026 (fim do dia)
 - **Segmentação padrão = SAM 2 em modo vídeo** (`segmentacao.modo: video`), semente por trecho propagada para trás e

@@ -76,30 +76,40 @@ class Anotacao:
         self.pontos, self.rotulos = [], []
         return self._atualiza()
 
-    def salvar(self, pasta, video=None, video_sha=None):
-        """Grava f<quadro>.png (máscara branca) e f<quadro>.json (cliques). Exige ao menos 1 positivo."""
+    def salvar(self, pasta, video=None, video_sha=None, sufixo=None):
+        """Grava f<quadro>.png (máscara branca) e f<quadro>.json (cliques). Exige ao menos 1 positivo.
+
+        sufixo: id da chaminé (semente por cliques de várias plumas) -> f<quadro>_<sufixo>.png/.json.
+        """
         if self.mascara is None or not self.mascara.any() or 1 not in self.rotulos:
             raise ValueError("máscara vazia: clique ao menos um ponto positivo sobre a pluma.")
         pasta = Path(pasta)
         pasta.mkdir(parents=True, exist_ok=True)
-        cv2.imwrite(str(pasta / f"f{self.quadro:06d}.png"), self.mascara.astype(np.uint8) * 255)
-        meta = dict(quadro=self.quadro, pontos=self.pontos, rotulos=self.rotulos, video=None if video is None else str(video),
+        nome = f"f{self.quadro:06d}" + (f"_{sufixo}" if sufixo else "")
+        cv2.imwrite(str(pasta / f"{nome}.png"), self.mascara.astype(np.uint8) * 255)
+        meta = dict(quadro=self.quadro, pluma=sufixo, pontos=self.pontos, rotulos=self.rotulos, video=None if video is None else str(video),
                     video_sha256=video_sha, area_px=int(self.mascara.sum()), metodo="SAM 2 guiado por cliques",
                     salvo_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"))
-        (pasta / f"f{self.quadro:06d}.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
-        return pasta / f"f{self.quadro:06d}.png"
+        (pasta / f"{nome}.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
+        return pasta / f"{nome}.png"
 
 
 def carregar_referencias(pasta):
-    """{quadro: máscara} das referências salvas em `pasta` (f<quadro>.png)."""
+    """{quadro: máscara} das referências salvas em `pasta` (f<quadro>.png; ignora f<quadro>_<id>.png)."""
+    import re
+
     out = {}
     for p in sorted(Path(pasta).glob("f*.png")):
-        out[int(p.stem[1:])] = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) > 0
+        if re.fullmatch(r"f\d{6}", p.stem):
+            out[int(p.stem[1:])] = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) > 0
     return out
 
 
-def abrir(video, quadros, pasta, segmentador, video_sha=None):
-    """Interface de cliques (matplotlib + ipywidgets). Devolve o painel; os arquivos vão para `pasta`."""
+def abrir(video, quadros, pasta, segmentador, video_sha=None, sufixo=None, titulo=None):
+    """Interface de cliques (matplotlib + ipywidgets). Devolve o painel; os arquivos vão para `pasta`.
+
+    sufixo: id da chaminé (semente de uma pluma específica) -> arquivos f<quadro>_<sufixo>.*
+    """
     import ipywidgets as w
     import matplotlib.pyplot as plt
 
@@ -107,7 +117,8 @@ def abrir(video, quadros, pasta, segmentador, video_sha=None):
 
     quadros = [int(q) for q in quadros]
     estado = dict(i=0, an=None, positivo=True)
-    feitos = set(carregar_referencias(pasta)) if Path(pasta).exists() else set()
+    feitos = ({int(p.stem[1:7]) for p in Path(pasta).glob(f"f*_{sufixo}.png")} if sufixo else
+              set(carregar_referencias(pasta))) if Path(pasta).exists() else set()
     fig, ax = plt.subplots(figsize=(5, 8.5))
     fig.canvas.header_visible = False
     info = w.HTML()
@@ -126,7 +137,7 @@ def abrir(video, quadros, pasta, segmentador, video_sha=None):
             ax.contour(an.mascara, [0.5], colors="yellow", linewidths=1)
         for (x, y), r in zip(an.pontos, an.rotulos):
             ax.plot(x, y, "o" if r else "X", ms=8, mfc="lime" if r else "red", mec="k")
-        ax.set_title(f"quadro {an.quadro} ({estado['i'] + 1}/{len(quadros)})", fontsize=10)
+        ax.set_title((f"{titulo} | " if titulo else "") + f"quadro {an.quadro} ({estado['i'] + 1}/{len(quadros)})", fontsize=10)
         ax.axis("off")
         fig.canvas.draw_idle()
         area = 0 if an.mascara is None else 100 * an.mascara.mean()
@@ -157,7 +168,7 @@ def abrir(video, quadros, pasta, segmentador, video_sha=None):
 
     def on_salv(_):
         try:
-            estado["an"].salvar(pasta, video, video_sha)
+            estado["an"].salvar(pasta, video, video_sha, sufixo)
         except ValueError as e:
             info.value = f"<b style='color:red'>{e}</b>"
             return

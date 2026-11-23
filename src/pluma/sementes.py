@@ -64,76 +64,136 @@ def validar(mask, fonte_xy, zoom=1.0, area_max=0.35, area_min=0.001, cobertura_m
     return True, f"aceita ({frac:.1%} do quadro)"
 
 
-def carregar_cliques(pasta, quadros):
-    """Cliques salvos pela ferramenta de anotação para algum dos `quadros` (o mais cedo). None se não houver."""
+def carregar_cliques(pasta, quadros, cid=None, legado=True, preferir=None):
+    """Cliques salvos para algum dos `quadros`: f<quadro>_<cid>.json (ou f<quadro>.json, forma antiga, se `legado`).
+
+    Com vários arquivos, usa o do quadro mais perto de `preferir` (padrão: o mais cedo). None se não houver.
+    """
     pasta = Path(pasta) if pasta else None
     if pasta is None or not pasta.exists():
         return None
-    for q in sorted(int(x) for x in quadros):
-        p = pasta / f"f{q:06d}.json"
-        if p.exists():
-            d = json.loads(p.read_text())
-            return dict(quadro=q, pontos=[tuple(x) for x in d["pontos"]], rotulos=list(d["rotulos"]), arquivo=str(p))
+    ordem = sorted((int(x) for x in quadros), key=lambda q: (abs(q - preferir), q) if preferir is not None else q)
+    for q in ordem:
+        nomes = ([f"f{q:06d}_{cid}.json"] if cid else []) + ([f"f{q:06d}.json"] if legado or not cid else [])
+        for nome in nomes:
+            p = pasta / nome
+            if p.exists():
+                d = json.loads(p.read_text())
+                return dict(quadro=q, pontos=[tuple(x) for x in d["pontos"]], rotulos=list(d["rotulos"]), arquivo=str(p))
     return None
+
+
+def quadro_da_semente(quadros, onde="meio"):
+    """Quadro onde as sementes automáticas são tentadas: "meio" (padrão: metade da distância máxima à semente;
+    em Joinville IoU médio 0,80 contra 0,73 semeando no início) ou "inicio"."""
+    quadros = [int(q) for q in quadros]
+    if onde == "meio":
+        return quadros[len(quadros) // 2]
+    if onde == "inicio":
+        return quadros[0]
+    raise ValueError(f"quadro da semente: {onde!r} (use meio ou inicio)")
+
+
+def _candidatos(fonte, modelo, frame, segmenter, prompt):
+    dets = modelo.detect_all(frame) if hasattr(modelo, "detect_all") else [d for d in [modelo(frame)] if d is not None]
+    out = []
+    for det in dets:
+        m = det.mask
+        if m is None and segmenter is not None:
+            m = segment_in_box(frame, det.box, segmenter, prompt)
+        if m is not None and m.any():
+            out.append((postprocess(m, "largest" if fonte == "deteccao" else "none"), det.conf))
+    return out
+
+
+def escolher_multi(trecho, quadros, ler_quadro, fontes_de, ids, ordem=("sam3_texto", "deteccao", "cliques"), sam3=None,
+                   detector=None, segmenter=None, prompt="interior", pasta_cliques=None, sam2_cliques=None, zoom_de=None,
+                   area_max=0.35, cobertura_min=0.3, raio_px=8.0, raio_assoc_px=20.0, onde="meio"):
+    """Uma semente por chaminé (várias plumas). fontes_de(q) -> {id: (x, y)}; ids: chaminés (a 1ª = principal).
+
+    SAM 3 / detecção no quadro `quadro_da_semente(quadros, onde)`: cada instância vai para a chaminé mais
+    próxima (até raio_assoc_px × zoom), fica só a parte ligada à chaminé e passa por `validar`.
+    Cliques: f<quadro>_<id>.json (f<quadro>.json vale para a principal), no quadro mais perto do da semente.
+    Devolve dict(trecho, sementes={id: dict(quadro, mascara, fonte, ...)}, tentativas=[...], sem_chamine=n).
+    Levanta SementeAusente se alguma chaminé ficar sem semente (atributo `faltam`).
+    """
+    from .plumas import associar_chamines
+
+    ids = list(ids)
+    qs = quadro_da_semente(quadros, onde)
+    z = zoom_de(qs) if zoom_de else 1.0
+    sementes, tentativas, sem_chamine, frame = {}, [], 0, None
+
+    def tenta(cid, **kw):
+        tentativas.append(dict(pluma=cid, **kw))
+
+    for fonte in ordem:
+        faltam = [c for c in ids if c not in sementes]
+        if not faltam:
+            break
+        if fonte in ("sam3_texto", "deteccao"):
+            modelo = sam3 if fonte == "sam3_texto" else detector
+            if modelo is None:
+                for c in faltam:
+                    tenta(c, fonte=fonte, quadro=qs, aceita=False, motivo="pesos do SAM 3 ausentes" if fonte == "sam3_texto" else "sem detector")
+                continue
+            frame = ler_quadro(qs) if frame is None else frame
+            cands = _candidatos(fonte, modelo, frame, segmenter, prompt)
+            if not cands:
+                for c in faltam:
+                    tenta(c, fonte=fonte, quadro=qs, aceita=False, motivo="nada detectado")
+                continue
+            fontes = fontes_de(qs)
+            dono, _ = associar_chamines([m for m, _ in cands], fontes, raio_assoc_px * z)
+            sem_chamine += sum(d is None for d in dono)
+            for c in faltam:
+                meus = [(m, cf) for (m, cf), d in zip(cands, dono) if d == c]
+                if not meus:
+                    tenta(c, fonte=fonte, quadro=qs, aceita=False, motivo="nenhuma detecção perto da chaminé")
+                    continue
+                m = componente_da_chamine(np.any([x for x, _ in meus], axis=0), fontes[c], raio_px * z)
+                ok, motivo = validar(m, fontes[c], z, area_max, cobertura_min=cobertura_min, raio=raio_px)
+                confs = [cf for _, cf in meus if cf is not None and cf == cf]
+                tenta(c, fonte=fonte, quadro=qs, aceita=ok, motivo=motivo, conf=max(confs) if confs else None)
+                if ok:
+                    sementes[c] = dict(quadro=qs, mascara=m, fonte=fonte)
+        elif fonte == "cliques":
+            for c in faltam:
+                cl = carregar_cliques(pasta_cliques, quadros, cid=c, legado=(c == ids[0]), preferir=qs)
+                if cl is None:
+                    tenta(c, fonte=fonte, quadro=None, aceita=False, motivo=f"sem cliques salvos em {pasta_cliques}")
+                    continue
+                if sam2_cliques is None:
+                    tenta(c, fonte=fonte, quadro=cl["quadro"], aceita=False, motivo="sem SAM 2 para os cliques")
+                    continue
+                sam2_cliques.set_image(ler_quadro(cl["quadro"]), ("semente", cl["quadro"]))
+                m = sam2_cliques(cl["pontos"], cl["rotulos"])
+                zc = zoom_de(cl["quadro"]) if zoom_de else 1.0
+                ok, motivo = validar(m, fontes_de(cl["quadro"]).get(c), zc, area_max, cobertura_min=cobertura_min, raio=raio_px)
+                # cliques são decisão humana: aceitos mesmo se a validação reclamar (o motivo fica registrado)
+                aceita = m is not None and bool(m.any())
+                tenta(c, fonte=fonte, quadro=cl["quadro"], aceita=aceita, motivo=motivo, n_cliques=len(cl["pontos"]),
+                      arquivo=cl["arquivo"])
+                if aceita:
+                    sementes[c] = dict(quadro=cl["quadro"], mascara=m, fonte=fonte,
+                                       cliques=dict(pontos=cl["pontos"], rotulos=cl["rotulos"]))
+        else:
+            raise ValueError(f"fonte de semente desconhecida: {fonte}")
+    faltam = [c for c in ids if c not in sementes]
+    if faltam:
+        e = SementeAusente(trecho, tentativas)
+        e.faltam, e.quadro = faltam, qs
+        raise e
+    return dict(trecho=trecho, sementes=sementes, tentativas=tentativas, sem_chamine=sem_chamine, quadro_tentado=qs)
 
 
 def escolher(trecho, quadros, ler_quadro, fonte_de, ordem=("sam3_texto", "deteccao", "cliques"), sam3=None,
              detector=None, segmenter=None, prompt="interior", pasta_cliques=None, sam2_cliques=None, zoom_de=None,
-             area_max=0.35, cobertura_min=0.3, raio_px=8.0):
-    """Semente de um trecho seguindo `ordem`. Devolve dict(quadro, mascara, fonte, tentativas, ...).
-
-    quadros: quadros analisados do trecho (o 1º recebe as tentativas automáticas); ler_quadro(q) -> RGB;
-    fonte_de(q) -> (x, y) do topo da chaminé; zoom_de(q) -> zoom em relação ao 1º trecho.
-    sam3: Sam3TextDetector ou None (pesos ausentes); sam2_cliques: Sam2Interativo (para os cliques).
-    area_max, cobertura_min, raio_px: critérios de `validar` (config segmentacao.semente_*).
-    """
-    q0 = int(quadros[0])
-    tentativas, frame0 = [], None
-
-    def zoom(q):
-        return zoom_de(q) if zoom_de else 1.0
-
-    for fonte in ordem:
-        if fonte in ("sam3_texto", "deteccao"):
-            if fonte == "sam3_texto" and sam3 is None:
-                tentativas.append(dict(fonte=fonte, quadro=q0, aceita=False, motivo="pesos do SAM 3 ausentes"))
-                continue
-            if fonte == "deteccao" and detector is None:
-                tentativas.append(dict(fonte=fonte, quadro=q0, aceita=False, motivo="sem detector"))
-                continue
-            frame0 = ler_quadro(q0) if frame0 is None else frame0
-            det = (sam3 if fonte == "sam3_texto" else detector)(frame0)
-            if det is None:
-                tentativas.append(dict(fonte=fonte, quadro=q0, aceita=False, motivo="nada detectado"))
-                continue
-            m = det.mask
-            if m is None and segmenter is not None:
-                m = segment_in_box(frame0, det.box, segmenter, prompt)
-            m = None if m is None else componente_da_chamine(postprocess(m, "largest" if fonte == "deteccao" else "none"),
-                                                             fonte_de(q0), raio_px * zoom(q0))
-            ok, motivo = validar(m, fonte_de(q0), zoom(q0), area_max, cobertura_min=cobertura_min, raio=raio_px)
-            tentativas.append(dict(fonte=fonte, quadro=q0, aceita=ok, motivo=motivo,
-                                   conf=None if det.conf is None else float(det.conf)))
-            if ok:
-                return dict(trecho=trecho, quadro=q0, mascara=m, fonte=fonte, tentativas=tentativas)
-        elif fonte == "cliques":
-            c = carregar_cliques(pasta_cliques, quadros)
-            if c is None:
-                tentativas.append(dict(fonte=fonte, quadro=None, aceita=False, motivo=f"sem cliques salvos em {pasta_cliques}"))
-                continue
-            if sam2_cliques is None:
-                tentativas.append(dict(fonte=fonte, quadro=c["quadro"], aceita=False, motivo="sem SAM 2 para os cliques"))
-                continue
-            fr = ler_quadro(c["quadro"])
-            sam2_cliques.set_image(fr, ("semente", c["quadro"]))
-            m = sam2_cliques(c["pontos"], c["rotulos"])
-            ok, motivo = validar(m, fonte_de(c["quadro"]), zoom(c["quadro"]), area_max, cobertura_min=cobertura_min, raio=raio_px)
-            # cliques são decisão humana: a semente é aceita mesmo se a validação reclamar (fica registrado)
-            tentativas.append(dict(fonte=fonte, quadro=c["quadro"], aceita=m is not None and bool(m.any()),
-                                   motivo=motivo, n_cliques=len(c["pontos"]), arquivo=c["arquivo"]))
-            if m is not None and m.any():
-                return dict(trecho=trecho, quadro=c["quadro"], mascara=m, fonte=fonte, tentativas=tentativas,
-                            cliques=dict(pontos=c["pontos"], rotulos=c["rotulos"]))
-        else:
-            raise ValueError(f"fonte de semente desconhecida: {fonte}")
-    raise SementeAusente(trecho, tentativas)
+             area_max=0.35, cobertura_min=0.3, raio_px=8.0, onde="inicio"):
+    """Semente de UMA pluma (forma antiga): escolher_multi com uma chaminé e sem raio de associação."""
+    r = escolher_multi(trecho, quadros, ler_quadro, lambda q: {"C": fonte_de(q)}, ["C"], ordem, sam3, detector,
+                       segmenter, prompt, pasta_cliques, sam2_cliques, zoom_de, area_max, cobertura_min, raio_px,
+                       raio_assoc_px=np.inf, onde=onde)
+    sem = r["sementes"]["C"]
+    tent = [{k: v for k, v in t.items() if k != "pluma"} for t in r["tentativas"]]
+    return dict(trecho=trecho, tentativas=tent, **sem)

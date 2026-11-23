@@ -176,24 +176,147 @@ def export_frames(path, out_dir, every_s=2.0, video_id=None, quality=95):
     return df
 
 
-def process_segments(path, trechos, detector, results_dir, segmenter=None, target_fps=5, prompt="interior",
-                     mode="largest", ident_params=None):
-    """process_video em cada trecho (câmera parada), com cache próprio por trecho.
+def _frame_rows_multi(idx, t, frame, detector, segmenter, prompt, mode, mask_dir):
+    """Todas as detecções do quadro: máscara de cada uma em f<quadro>_d<k>.png; uma linha por quadro."""
+    dets = detector.detect_all(frame) if hasattr(detector, "detect_all") else [d for d in [detector(frame)] if d is not None]
+    lista = []
+    for det in dets:
+        m = det.mask
+        if m is None:
+            m = segment_in_box(frame, det.box, segmenter, prompt) if segmenter is not None else box_mask(frame.shape, det.box)
+        if m is None:
+            continue
+        m = postprocess(m, mode)
+        if not m.any():
+            continue
+        k = len(lista)
+        cv2.imwrite(str(mask_dir / f"f{idx:06d}_d{k}.png"), m.astype(np.uint8) * 255)
+        x1, y1, x2, y2 = det.box
+        lista.append(dict(k=k, conf=None if det.conf is None else float(det.conf),
+                          box_area_px=float((x2 - x1) * (y2 - y1)), mask_area_px=int(m.sum())))
+    return dict(frame=idx, t_s=round(float(t), 4), n_det=len(lista), dets=lista)
 
-    trechos: saída de camera.segment_frames (t0_s, t1_s, zoom, fonte_xy_px). Devolve (df, pastas):
-    df com colunas extras trecho, zoom, fonte_x, fonte_y; pastas = {quadro: pasta das máscaras}.
+
+def process_video_multi(path, detector, out_dir, segmenter=None, target_fps=5, t0=0.0, t1=None,
+                        prompt="interior", mode="largest", ident=None):
+    """Como process_video, mas guarda TODAS as detecções de cada quadro (várias plumas). Cache com identidade."""
+    out = Path(out_dir)
+    mask_dir = out / "masks"
+    mask_dir.mkdir(parents=True, exist_ok=True)
+    cache, idf = out / "frames_multi.jsonl", out / "identidade.json"
+    if ident is None:
+        raise ValueError("process_video_multi exige ident=cache_identity(...).")
+    if idf.exists() and json.loads(idf.read_text()) != ident:
+        raise ValueError(f"{out} contém máscaras de outro vídeo/configuração.")
+    done = {}
+    if cache.exists():
+        for line in cache.read_text().splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if all((mask_dir / f"f{r['frame']:06d}_d{d['k']}.png").exists() for d in r["dets"]):
+                done[r["frame"]] = r
+    keep = {f"f{r['frame']:06d}_d{d['k']}.png" for r in done.values() for d in r["dets"]}
+    for f in mask_dir.glob("f*.png"):
+        if f.name not in keep:
+            f.unlink()
+    cache.write_text("".join(json.dumps(r) + "\n" for r in done.values()))
+    idf.write_text(json.dumps(ident, indent=1, sort_keys=True))
+    rows = []
+    with open(cache, "a") as fh:
+        for idx, t, frame in iter_frames(path, target_fps, t0, t1):
+            if idx in done:
+                rows.append(done[idx])
+                continue
+            r = _frame_rows_multi(idx, t, frame, detector, segmenter, prompt, mode, mask_dir)
+            fh.write(json.dumps(r) + "\n")
+            fh.flush()
+            rows.append(r)
+    return rows
+
+
+def _salvar_plumas(mascaras, pastas_por_quadro, ids_chamines, tempos, trecho_de, extras):
+    """Grava cada (quadro, pluma) em <cache do trecho>/plumas/f<quadro>_<id>.png e monta a tabela por pluma.
+
+    Chaminés sem máscara num quadro ganham linha detected=False (lacuna visível); plumas sem chaminé (P#)
+    só aparecem onde foram vistas.
     """
-    dfs, pastas = [], {}
+    for d in set(pastas_por_quadro.values()):
+        (d / "plumas").mkdir(parents=True, exist_ok=True)
+        for f in (d / "plumas").glob("f*.png"):
+            f.unlink()
+    rows = []
+    quadros = sorted(pastas_por_quadro)
+    ids = list(ids_chamines) + sorted({pid for _, pid in mascaras if pid not in ids_chamines},
+                                      key=lambda x: (len(x), x))
+    for q in quadros:
+        for pid in ids:
+            m = mascaras.get((q, pid))
+            if m is None and pid not in ids_chamines:
+                continue
+            row = dict(frame=q, t_s=tempos[q], trecho=trecho_de[q], pluma=pid, detected=m is not None,
+                       mask_area_px=0, box_area_px=0, arquivo=None, **extras.get((q, pid), {}))
+            if m is not None:
+                arq = pastas_por_quadro[q] / "plumas" / f"f{q:06d}_{pid}.png"
+                cv2.imwrite(str(arq), m.astype(np.uint8) * 255)
+                ys, xs = np.nonzero(m)
+                row.update(mask_area_px=int(m.sum()), box_area_px=float((xs.max() - xs.min() + 1) * (ys.max() - ys.min() + 1)),
+                           arquivo=str(arq))
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def process_segments(path, trechos, detector, results_dir, segmenter=None, target_fps=5, prompt="interior",
+                     mode="largest", ident_params=None, chamines=None, fontes_de=None, zoom_de=None, assoc=None):
+    """Modo quadro a quadro, várias plumas: detecções de cada trecho (cache próprio) + identidade das plumas.
+
+    chamines: lista de ids (a 1ª é a principal); fontes_de(q) -> {id: (x, y)} topo de cada chaminé no quadro q
+    (padrão: fonte_xy_px do trecho para a 1ª chaminé); assoc: parâmetros de plumas.identificar.
+    Devolve (df, pastas, eventos): df com uma linha por (quadro, pluma) e a coluna `arquivo` da máscara.
+    """
+    from .plumas import identificar
+
+    chamines = list(chamines or ["C1"])
+    dets, pastas, tempos, trecho_de = [], {}, {}, {}
     for i, tr in enumerate(trechos):
-        ident = cache_identity(path, fps_analise=target_fps, t0_s=tr["t0_s"], t1_s=tr["t1_s"], **(ident_params or {}))
+        ident = cache_identity(path, fps_analise=target_fps, t0_s=tr["t0_s"], t1_s=tr["t1_s"], multi=True,
+                               **(ident_params or {}))
         d = cache_dir(results_dir, ident)
-        df = process_video(path, detector, d, segmenter, target_fps=target_fps, t0=tr["t0_s"], t1=tr["t1_s"],
-                           prompt=prompt, mode=mode, ident=ident)
-        fx, fy = tr.get("fonte_xy_px") or (np.nan, np.nan)
-        df = df.assign(trecho=i, zoom=float(tr.get("zoom", 1.0)), fonte_x=fx, fonte_y=fy)
-        pastas.update({int(f): d for f in df.frame})
-        dfs.append(df)
-    return pd.concat(dfs, ignore_index=True), pastas
+        for r in process_video_multi(path, detector, d, segmenter, target_fps, tr["t0_s"], tr["t1_s"], prompt, mode, ident):
+            q = int(r["frame"])
+            ms = [load_mask_file(d / "masks" / f"f{q:06d}_d{x['k']}.png") for x in r["dets"]]
+            dets.append((q, r["t_s"], ms))
+            pastas[q], tempos[q], trecho_de[q] = d, r["t_s"], i
+    if fontes_de is None:
+        def fontes_de(q):
+            fx = trechos[trecho_de[q]].get("fonte_xy_px")
+            return {chamines[0]: fx} if fx else {}
+    mascaras, eventos = identificar(dets, fontes_de, zoom_de, **(assoc or {}))
+    return _salvar_plumas(mascaras, pastas, chamines, tempos, trecho_de,
+                          _extras(mascaras, pastas, chamines, trechos, trecho_de, fontes_de, zoom_de)), pastas, eventos
+
+
+def _extras(mascaras, pastas, chamines, trechos, trecho_de, fontes_de, zoom_de):
+    """zoom e topo da chaminé (NaN para plumas sem chaminé) de cada (quadro, pluma)."""
+    ids = set(chamines) | {pid for _, pid in mascaras}
+    out = {}
+    for q in pastas:
+        f = fontes_de(q) if fontes_de else {}
+        z = zoom_de(q) if zoom_de else float(trechos[trecho_de[q]].get("zoom", 1.0))
+        for pid in ids:
+            fx, fy = f.get(pid) or (np.nan, np.nan)
+            out[(q, pid)] = dict(zoom=z, fonte_x=float(fx), fonte_y=float(fy))
+    return out
+
+
+def load_mask_file(p):
+    """Máscara de um arquivo PNG (None se não existir)."""
+    p = Path(p)
+    if not p.exists():
+        return None
+    m = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
+    return None if m is None else m > 0
 
 
 def sampled_indices(path, target_fps=None, t0=0.0, t1=None):

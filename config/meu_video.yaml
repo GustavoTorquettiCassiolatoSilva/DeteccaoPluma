@@ -42,6 +42,11 @@ chamine:
   velocidade_saida_m_s: null
   temperatura_saida_C: null
 
+# VÁRIAS plumas: em vez da seção `chamine`, liste as chaminés (a 1ª é a principal: escala, vento e K).
+# chamines:
+#   - {id: A, topo_xy_px: [282, 450], lat: null, lon: null, incerteza_posicao_m: null}
+#   - {id: B, topo_xy_px: [400, 430]}
+
 pluma:
   azimute_observado_graus: null # para onde a pluma vai (mesma referência da câmera)
 
@@ -75,6 +80,16 @@ segmentacao:
   semente_area_max: 0.35        # VÍDEO DE PERTO: a pluma pode passar de 35% do quadro -> aumentar
   semente_cobertura_min: 0.3    # fração mínima coberta logo acima da chaminé (0 desliga)
   semente_raio_px: 8            # raio dessa região, em px
+  semente_quadro: meio          # meio (padrão) | inicio: onde tentar as sementes automáticas
+
+plumas:                         # identidade de várias plumas (ver docs/metodologia.md)
+  raio_assoc_px: 20             # máscara a até isso (px × zoom) do topo de uma chaminé pertence a ela
+  area_min_frac: 0.002          # plumas sem chaminé menores que isso = ruído
+  iou_min: 0.1                  # rastreio das plumas sem chaminé
+  dist_max_px: 80
+  max_gap_s: 2.0
+  dist_fragmento_px: 15         # pedaço solto perto de uma pluma = fragmento dela (fora da máscara)
+  min_obs: 3                    # pluma sem chaminé vista em menos quadros = transitória
 
 analise:
   incerteza_rel_escala: 0.05

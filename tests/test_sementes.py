@@ -98,27 +98,83 @@ def test_processamento_em_modo_video_grava_cache_e_registra_origem(tmp_path, mon
     chamadas = []
 
     def falso(video, s, ini, fim, mascara, pesos, passo=3, imgsz=1024):
-        chamadas.append((s, ini, fim, passo))
+        chamadas.append((s, ini, fim, passo, mascara.ndim))
         return {q: mascara for q in range(ini, fim + 1, passo)} | {s: mascara}
 
     monkeypatch.setattr(ms, "sam2_video_bidirectional", falso)
     tr = [dict(t0_s=0.0, t1_s=1.2, zoom=1.0, fonte_xy_px=FONTE)]
-    sem = [dict(trecho=0, quadro=12, mascara=pluma(), fonte="cliques")]
-    df, pastas = ms.process_segments_sam2video(p, tr, sem, tmp_path / "res", "sam2.1_b.pt", target_fps=5, passo=3)
-    assert chamadas == [(12, 0, 36, 3)] and df.detected.all()
+    sem = [dict(trecho=0, quadro=12, mascara=pluma(), fonte="cliques")]          # forma antiga: uma semente
+    df, pastas, ev = ms.process_segments_sam2video(p, tr, sem, tmp_path / "res", "sam2.1_b.pt", target_fps=5, passo=3)
+    assert chamadas == [(12, 0, 36, 3, 2)] and df.detected.all() and set(df.pluma) == {"C1"}
     assert df.set_index("frame").origem.to_dict() == {0: "propagada", 6: "propagada", 12: "semente", 18: "propagada",
                                                        24: "propagada", 30: "propagada", 36: "propagada"}
     assert df.dist_semente.tolist() == [-12, -6, 0, 6, 12, 18, 24] and set(df.fonte_semente) == {"cliques"}
-    assert (vid.load_mask(pastas[24], 24) == pluma()).all()
-    df2, _ = ms.process_segments_sam2video(p, tr, sem, tmp_path / "res", "sam2.1_b.pt", target_fps=5, passo=3)
+    assert (vid.load_mask_file(df.set_index("frame").arquivo[24]) == pluma()).all() and ev.empty
+    df2, _, _ = ms.process_segments_sam2video(p, tr, sem, tmp_path / "res", "sam2.1_b.pt", target_fps=5, passo=3)
     assert len(chamadas) == 1 and df2.frame.tolist() == df.frame.tolist()   # cache
     outra = [dict(sem[0], mascara=~pluma() & (np.arange(H)[:, None] < 100))]
-    _, pastas3 = ms.process_segments_sam2video(p, tr, outra, tmp_path / "res", "sam2.1_b.pt", target_fps=5, passo=3)
+    _, pastas3, _ = ms.process_segments_sam2video(p, tr, outra, tmp_path / "res", "sam2.1_b.pt", target_fps=5, passo=3)
     assert len(chamadas) == 2 and pastas3[0] != pastas[0]                    # outra semente = outro cache
     with pytest.raises(ValueError, match="dividir"):
         ms.process_segments_sam2video(p, tr, sem, tmp_path / "res", "x", target_fps=5, passo=4)
     with pytest.raises(ValueError, match="fora dos quadros"):
         ms.process_segments_sam2video(p, tr, [dict(sem[0], quadro=13)], tmp_path / "res", "x", target_fps=5)
+
+
+def test_modo_video_com_duas_plumas(tmp_path, monkeypatch):
+    p = _video(tmp_path / "v.mp4")
+    chamadas = []
+
+    def falso(video, s, ini, fim, mascara, pesos, passo=3, imgsz=1024):
+        chamadas.append((s, mascara.shape))
+        return {q: mascara for q in range(ini, fim + 1, passo)} | {s: mascara}
+
+    monkeypatch.setattr(ms, "sam2_video_bidirectional", falso)
+    a = pluma()
+    b = np.zeros((H, W), bool); b[40:100, 60:80] = True                        # encosta em A (contato)
+    tr = [dict(t0_s=0.0, t1_s=1.2, zoom=1.0)]
+    juntas = [dict(sementes={"A": dict(quadro=18, mascara=a, fonte="deteccao"), "B": dict(quadro=18, mascara=b, fonte="deteccao")})]
+    df, _, ev = ms.process_segments_sam2video(p, tr, juntas, tmp_path / "r1", "w", target_fps=5, chamines=["A", "B"],
+                                              fontes_de=lambda q: {"A": FONTE, "B": (70, 100)})
+    assert chamadas == [(18, (2, H, W))]                                       # mesmo quadro: uma rodada multiobjeto
+    assert set(df.pluma) == {"A", "B"} and df.detected.all() and (ev.ids == "A+B").all() and len(ev) == 7
+    assert (df[df.pluma == "B"].fonte_x == 70).all()
+    sep = [dict(sementes={"A": dict(quadro=0, mascara=a, fonte="cliques"), "B": dict(quadro=36, mascara=b, fonte="deteccao")})]
+    df, _, _ = ms.process_segments_sam2video(p, tr, sep, tmp_path / "r2", "w", target_fps=5, chamines=["A", "B"])
+    assert chamadas[1:] == [(0, (H, W)), (36, (H, W))]                         # quadros diferentes: rodadas separadas
+    assert df[df.pluma == "B"].set_index("frame").dist_semente[0] == -36
+
+
+def test_propagacao_reordena_objetos_pelo_indice(tmp_path, monkeypatch):
+    """O ultralytics descarta objetos vazios; sem reordenar pelo índice, B viraria A no quadro em que A some."""
+    import types
+
+    import ultralytics.models.sam as sam_mod
+
+    a = np.zeros((H, W), bool); a[10:20, 10:20] = True
+    b = np.zeros((H, W), bool); b[50:60, 50:60] = True
+
+    class R:
+        def __init__(self, ms_, cls):
+            import torch
+
+            self.masks = types.SimpleNamespace(data=torch.tensor(np.array(ms_)))
+            self.boxes = types.SimpleNamespace(cls=torch.tensor(cls))
+
+    class PredFalso:
+        def __init__(self, overrides):
+            pass
+
+        def __call__(self, source, masks, stream):
+            yield R([a, b], [0, 1])
+            yield R([b], [1])           # A sumiu neste quadro
+            yield R([a, b], [0, 1])
+
+    monkeypatch.setattr(sam_mod, "SAM2VideoPredictor", PredFalso)
+    v = _video(tmp_path / "v.mp4")
+    out = ms.sam2_video_propagate(v, 0, 6, np.stack([a, b]), "w", passo=3)
+    assert sorted(out) == [0, 3, 6]
+    assert not out[3][0].any() and (out[3][1] == b).all() and (out[6][0] == a).all()
 
 
 def test_config_de_sementes(tmp_path):

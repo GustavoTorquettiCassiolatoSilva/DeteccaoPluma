@@ -80,13 +80,17 @@ def sam2_video_propagate(video, quadro_semente, quadro_fim, mascara_semente, pes
 
     quadro_fim < quadro_semente = propaga PARA TRÁS (clipe em ordem reversa: o SAM 2 do ultralytics só anda
     para frente). passo: 1 a cada `passo` quadros (3 = 10 fps num vídeo de 30 fps; ~6,5 s por quadro na CPU).
-    Devolve {quadro: máscara}, incluindo a semente. Avaliar só nos OUTROS quadros.
+    mascara_semente: (H, W) = um objeto, ou (N, H, W) = N objetos (várias plumas, rastreadas juntas, sem sobreposição).
+    Devolve {quadro: máscara (H, W) ou (N, H, W)}, incluindo a semente. Avaliar só nos OUTROS quadros.
+    O ultralytics descarta objetos vazios na saída; a ordem é refeita pelo índice do objeto (boxes.cls).
     """
     from ultralytics.models.sam import SAM2VideoPredictor
 
     s, f = int(quadro_semente), int(quadro_fim)
     quadros = list(range(s, f + 1, passo)) if f >= s else list(range(s, f - 1, -passo))
-    H, W = mascara_semente.shape
+    um = mascara_semente.ndim == 2
+    sem = mascara_semente[None] if um else mascara_semente
+    N, H, W = sem.shape
     if len(quadros) == 1:
         return {s: mascara_semente.astype(bool)}
     with tempfile.TemporaryDirectory() as tmp:
@@ -95,15 +99,15 @@ def sam2_video_propagate(video, quadro_semente, quadro_fim, mascara_semente, pes
         pred = SAM2VideoPredictor(overrides=dict(conf=0.25, task="segment", mode="predict", imgsz=imgsz,
                                                  model=str(pesos), save=False, verbose=False))
         out = {}
-        for k, r in enumerate(pred(source=str(clip), masks=[mascara_semente.astype(np.uint8)], stream=True)):
-            if r.masks is None or len(r.masks.data) == 0:
-                m = np.zeros((H, W), bool)
-            else:
-                m = r.masks.data[0].cpu().numpy()
-                if m.shape != (H, W):
-                    m = cv2.resize(m.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST)
-                m = m.astype(bool)
-            out[idx[k]] = m
+        for k, r in enumerate(pred(source=str(clip), masks=list(sem.astype(np.uint8)), stream=True)):
+            m = np.zeros((N, H, W), bool)
+            if r.masks is not None and len(r.masks.data):
+                objs = r.boxes.cls.cpu().numpy().astype(int) if r.boxes is not None else np.arange(len(r.masks.data))
+                for o, mm in zip(objs, r.masks.data.cpu().numpy()):
+                    if mm.shape != (H, W):
+                        mm = cv2.resize(mm.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST)
+                    m[o] = mm.astype(bool)
+            out[idx[k]] = m[0] if um else m
         assert len(out) == len(idx), (len(out), len(idx))
     return out
 
@@ -134,75 +138,108 @@ class Sam3TextDetector:
         self.pred = SAM3SemanticPredictor(overrides=dict(conf=conf, task="segment", mode="predict", model=str(pesos),
                                                          half=False, save=False, verbose=False))
 
-    def __call__(self, frame_rgb):
+    def _instancias(self, frame_rgb):
         self.pred.set_image(np.ascontiguousarray(frame_rgb[..., ::-1]))
         r = self.pred(text=[self.texto])[0]
         if r.masks is None or len(r.masks.data) == 0:
-            return None
+            return [], []
         H, W = frame_rgb.shape[:2]
         ms = r.masks.data.cpu().numpy().astype(bool)
         if ms.shape[1:] != (H, W):
             ms = np.stack([cv2.resize(m.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST) > 0 for m in ms])
-        m = ms.any(0)
+        conf = r.boxes.conf.cpu().numpy() if r.boxes is not None and len(r.boxes) == len(ms) else np.full(len(ms), np.nan)
+        return list(ms), [float(c) for c in conf]
+
+    @staticmethod
+    def _det(m, c):
         ys, xs = np.nonzero(m)
-        conf = float(r.boxes.conf.max()) if r.boxes is not None and len(r.boxes) else float("nan")
-        return Detection((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), conf, m)
+        return Detection((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), c, m)
+
+    def __call__(self, frame_rgb):
+        """União das instâncias (interface de uma pluma só)."""
+        ms, cs = self._instancias(frame_rgb)
+        ms = [m for m in ms if m.any()]
+        return self._det(np.any(ms, axis=0), float(np.nanmax(cs))) if ms else None
+
+    def detect_all(self, frame_rgb):
+        """Uma Detection por instância (várias plumas), em ordem de confiança."""
+        ms, cs = self._instancias(frame_rgb)
+        return sorted((self._det(m, c) for m, c in zip(ms, cs) if m.any()), key=lambda d: -(d.conf if d.conf == d.conf else 0))
 
 
 def process_segments_sam2video(path, trechos, sementes_por_trecho, results_dir, pesos, target_fps=5, passo=3,
-                               ident_params=None):
-    """Segmentação padrão: SAM 2 em modo vídeo, uma semente por trecho, propagada para trás e para frente.
+                               ident_params=None, chamines=None, fontes_de=None, zoom_de=None):
+    """Segmentação padrão: SAM 2 em modo vídeo, uma semente por pluma e trecho, propagada para trás e para frente.
 
-    sementes_por_trecho: lista (um por trecho) de dicts de sementes.escolher (quadro, mascara, fonte, ...).
-    Grava no MESMO formato do modo quadro a quadro (masks/f<quadro>.png + frames.jsonl + identidade.json),
-    então o resto do pipeline não muda. Devolve (df, pastas) como video.process_segments, com colunas extras
-    origem ("semente" ou "propagada"), fonte_semente e dist_semente (quadros, com sinal).
+    sementes_por_trecho: um item por trecho, saída de sementes.escolher_multi ({"sementes": {id: semente}}) ou,
+    na forma antiga, uma semente só (dict com "mascara"; vira a chaminé principal). Plumas com semente no mesmo
+    quadro são propagadas juntas (SAM 2 multiobjeto, sem sobreposição); sementes em quadros diferentes, em
+    rodadas separadas (aí um contato entre elas fica só registrado). Máscaras propagadas ficam em cache
+    (<pasta>/masks/f<quadro>_<id>.png). Devolve (df, pastas, eventos) como video.process_segments, com colunas
+    extras origem ("semente"/"propagada"), fonte_semente e dist_semente (quadros, com sinal).
     """
     import hashlib
     import json
 
     import pandas as pd
 
-    from .video import cache_dir, cache_identity, sampled_indices
+    from .plumas import fusoes
+    from .video import _extras, _salvar_plumas, cache_dir, cache_identity, load_mask_file, sampled_indices
 
-    dfs, pastas = [], {}
+    chamines = list(chamines or ["C1"])
+    mascaras, extras, pastas, tempos, trecho_de = {}, {}, {}, {}, {}
+    fps = cv2.VideoCapture(str(path)).get(cv2.CAP_PROP_FPS) or 30.0
     for i, (tr, sem) in enumerate(zip(trechos, sementes_por_trecho)):
+        sems = sem["sementes"] if "sementes" in sem else {chamines[0]: sem}
         quadros, step = sampled_indices(path, target_fps, tr["t0_s"], tr["t1_s"])
         if step % passo:
             raise ValueError(f"passo do vídeo ({passo}) deve dividir o passo da análise ({step} quadros).")
-        s = int(sem["quadro"])
-        if s not in quadros:
-            raise ValueError(f"semente no quadro {s}, fora dos quadros analisados do trecho {i}.")
-        h_sem = hashlib.sha256(np.packbits(sem["mascara"]).tobytes()).hexdigest()[:12]
+        for cid, s in sems.items():
+            if int(s["quadro"]) not in quadros:
+                raise ValueError(f"semente de {cid} no quadro {s['quadro']}, fora dos quadros analisados do trecho {i}.")
+        desc = {cid: dict(quadro=int(s["quadro"]), fonte=s["fonte"],
+                          mascara=hashlib.sha256(np.packbits(s["mascara"]).tobytes()).hexdigest()[:12])
+                for cid, s in sorted(sems.items())}
         ident = cache_identity(path, fps_analise=target_fps, t0_s=tr["t0_s"], t1_s=tr["t1_s"], modo="sam2_video",
-                               passo=passo, pesos=Path(pesos).name, semente=dict(quadro=s, fonte=sem["fonte"], mascara=h_sem),
-                               **(ident_params or {}))
+                               passo=passo, pesos=Path(pesos).name, sementes=desc, **(ident_params or {}))
         d = cache_dir(results_dir, ident)
-        cache, idf = d / "frames.jsonl", d / "identidade.json"
-        if cache.exists() and idf.exists() and json.loads(idf.read_text()) == ident:
-            df = pd.DataFrame([json.loads(x) for x in cache.read_text().splitlines()])
-        else:
-            (d / "masks").mkdir(parents=True, exist_ok=True)
-            for f in (d / "masks").glob("f*.png"):
+        mdir, idf, feito = d / "masks", d / "identidade.json", d / "video_multi.json"
+        if not (feito.exists() and idf.exists() and json.loads(idf.read_text()) == ident):
+            mdir.mkdir(parents=True, exist_ok=True)
+            for f in mdir.glob("f*.png"):
                 f.unlink()
-            prop = sam2_video_bidirectional(path, s, quadros[0], quadros[-1], sem["mascara"], pesos, passo=passo)
-            fps = cv2.VideoCapture(str(path)).get(cv2.CAP_PROP_FPS) or 30.0
-            rows = []
-            for q in quadros:
-                m = prop.get(q)
-                row = dict(frame=q, t_s=round(q / fps, 4), detected=False, conf=None, box_area_px=0, mask_area_px=0,
-                           origem="semente" if q == s else "propagada", fonte_semente=sem["fonte"], dist_semente=q - s)
-                if m is not None and m.any():
-                    cv2.imwrite(str(d / "masks" / f"f{q:06d}.png"), m.astype(np.uint8) * 255)
-                    ys, xs = np.nonzero(m)
-                    row.update(detected=True, box_area_px=float((xs.max() - xs.min() + 1) * (ys.max() - ys.min() + 1)),
-                               mask_area_px=int(m.sum()))
-                rows.append(row)
-            df = pd.DataFrame(rows)
-            cache.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            grupos = {}
+            for cid, s in sems.items():
+                grupos.setdefault(int(s["quadro"]), []).append(cid)
+            for q0, cids in grupos.items():
+                pilha = np.stack([sems[c]["mascara"].astype(bool) for c in cids])
+                prop = sam2_video_bidirectional(path, q0, quadros[0], quadros[-1], pilha if len(cids) > 1 else pilha[0],
+                                                pesos, passo=passo)
+                for q in quadros:
+                    m = prop.get(q)
+                    if m is None:
+                        continue
+                    m = m if len(cids) > 1 else m[None]
+                    for c, mm in zip(cids, m):
+                        if mm.any():
+                            cv2.imwrite(str(mdir / f"f{q:06d}_{c}.png"), mm.astype(np.uint8) * 255)
             idf.write_text(json.dumps(ident, indent=1, sort_keys=True))
-        fx, fy = tr.get("fonte_xy_px") or (np.nan, np.nan)
-        df = df.assign(trecho=i, zoom=float(tr.get("zoom", 1.0)), fonte_x=fx, fonte_y=fy)
-        pastas.update({int(f): d for f in df.frame})
-        dfs.append(df)
-    return pd.concat(dfs, ignore_index=True), pastas
+            feito.write_text(json.dumps(dict(quadros=quadros, plumas=sorted(sems))))
+        for q in quadros:
+            pastas[q], tempos[q], trecho_de[q] = d, round(q / fps, 4), i
+            for c, s in sems.items():
+                m = load_mask_file(mdir / f"f{q:06d}_{c}.png")
+                if m is not None:
+                    mascaras[(q, c)] = m
+                extras[(q, c)] = dict(origem="semente" if q == int(s["quadro"]) else "propagada", fonte_semente=s["fonte"],
+                                      dist_semente=q - int(s["quadro"]))
+    base = _extras(mascaras, pastas, chamines, trechos, trecho_de, fontes_de, zoom_de)
+    for k, v in extras.items():
+        base.setdefault(k, {}).update(v)
+    eventos = []
+    for q in sorted(pastas):
+        por_id = {pid: m for (qq, pid), m in mascaras.items() if qq == q}
+        for a, b in fusoes(por_id):
+            eventos.append(dict(quadro=q, tipo="contato", ids=f"{a}+{b}", detalhe="máscaras se tocam; IDs mantidos"))
+    df = _salvar_plumas(mascaras, pastas, chamines, tempos, trecho_de, base)
+    return df, pastas, pd.DataFrame(eventos, columns=["quadro", "tipo", "ids", "detalhe"])

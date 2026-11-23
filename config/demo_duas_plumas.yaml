@@ -1,0 +1,48 @@
+# DEMO com DUAS plumas (vídeo sintético): testa a identidade das plumas (IDs pela chaminé de origem).
+# Mesma câmera e vento do demo.yaml; a 2ª pluma sai de outra chaminé, mais acima, e é mais curta (L0 × 0,7).
+# A pluma principal (1ª chaminé) é a mesma do demo.yaml: K e escala só nela (partes B e C).
+modo: demo
+
+video:
+  fps_analise: 1
+
+metadados:
+  fonte: sintético (pluma.synthetic), duas plumas
+  data_hora_local: "2026-01-15 10:00:00"
+  fuso: America/Sao_Paulo
+
+camera:
+  azimute_graus: 111.0
+  azimute_referencia: magnetico
+  declinacao_graus: -21.0
+
+chamines:                       # no DEMO o topo de cada chaminé vem do sintético (fonte da pluma)
+  - id: principal
+  - id: secundaria
+
+pluma:
+  azimute_observado_graus: 171.0
+
+vento:
+  fonte: manual
+  u_m_s: 1.5
+  v_m_s: -2.598
+  altura_ref_m: 10
+
+deteccao:
+  detector: fundo
+
+segmentacao:
+  segmentador: nenhum
+
+demo:
+  duracao_s: 300
+  fps: 2
+  largura_px: 640
+  altura_px: 360
+  m_por_px: 0.375
+  fonte_xy_px: [50, 220]
+  delta_graus: 60
+  tendencia: -0.25
+  plumas_extras:
+    - {fonte_xy_px: [60, 120], L0_fator: 0.7}

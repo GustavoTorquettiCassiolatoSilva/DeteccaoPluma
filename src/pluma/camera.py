@@ -111,12 +111,13 @@ def segment_frames(path, trechos, ref_xy=None, y0_frac=0.4):
     return out
 
 
-def register_frames(path, frames, ref_frame, ref_xy=None, y0_frac=0.4):
+def register_frames(path, frames, ref_frame, ref_xy=None, y0_frac=0.4, pontos=None):
     """Registra cada quadro em relação ao quadro de referência: zoom e posição do topo da chaminé.
 
     Necessário mesmo dentro de um trecho "parado": a câmera na mão escorrega alguns px por passo,
     o que acumula dezenas de px em poucos segundos (no vídeo de Joinville, ~30 px em 2 s).
-    Devolve DataFrame frame, zoom, fonte_x, fonte_y, inliers (NaN onde o registro falha).
+    Devolve DataFrame frame, zoom, fonte_x, fonte_y, inliers (NaN onde o registro falha). Com `pontos`
+    ({id: (x, y)} no quadro de referência, ex.: topo de cada chaminé), também fx_<id> e fy_<id>.
     """
     ref = read_frame(path, int(ref_frame))
     rows = []
@@ -125,8 +126,13 @@ def register_frames(path, frames, ref_frame, ref_xy=None, y0_frac=0.4):
         s = similarity(ref, read_frame(path, f), y0_frac) if f != int(ref_frame) else dict(
             M=np.array([[1.0, 0, 0], [0, 1.0, 0]]), escala=1.0, inliers=None)
         if s is None:
-            rows.append(dict(frame=f, zoom=np.nan, fonte_x=np.nan, fonte_y=np.nan, inliers=0))
+            row = dict(frame=f, zoom=np.nan, fonte_x=np.nan, fonte_y=np.nan, inliers=0)
+            row.update({f"{e}_{k}": np.nan for k in (pontos or {}) for e in ("fx", "fy")})
+            rows.append(row)
             continue
         fx, fy = apply(s["M"], ref_xy) if ref_xy is not None else (np.nan, np.nan)
-        rows.append(dict(frame=f, zoom=s["escala"], fonte_x=fx, fonte_y=fy, inliers=s["inliers"]))
+        row = dict(frame=f, zoom=s["escala"], fonte_x=fx, fonte_y=fy, inliers=s["inliers"])
+        for k, xy in (pontos or {}).items():
+            row[f"fx_{k}"], row[f"fy_{k}"] = apply(s["M"], xy)
+        rows.append(row)
     return pd.DataFrame(rows)
