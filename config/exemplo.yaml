@@ -61,3 +61,5 @@ segmentacao:
 
 analise:
   incerteza_rel_escala: 0.30    # campo de visão/recorte desconhecidos (a parte da distância é somada à parte)
+  referencia_dir: data/referencia/joinville_ure_2025-11-24   # máscaras de referência (notebook 05)
+  quadros_referencia: [0, 48, 96, 378, 420]   # 3 no 1º trecho, 2 no 2º; 0 e 96 sem detecção do YOLO

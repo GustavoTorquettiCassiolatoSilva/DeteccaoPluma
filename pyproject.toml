@@ -15,6 +15,7 @@ dependencies = [
 [project.optional-dependencies]
 ml = ["ultralytics"]
 era5 = ["xarray", "netCDF4", "cdsapi"]
+anotacao = ["ipympl", "ipywidgets"]
 dev = ["pytest", "xarray"]
 
 [tool.setuptools.packages.find]

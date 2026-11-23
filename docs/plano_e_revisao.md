@@ -7,7 +7,7 @@ atualize a seção "Estado" ao fim de cada etapa.
 ## Estado
 - [x] E0 Base corrigida (23/11/2026)
 - [~] E1 Caso de exemplo + entradas geográficas (código pronto; faltam coordenadas e máscaras válidas, ver abaixo)
-- [ ] E2 Várias plumas e rastreio
+- [~] E2 Várias plumas e rastreio (adiantado: comparação de segmentação no notebook 05, aguardando anotações)
 - [ ] E3 Vídeo de saída com sobreposição
 - [ ] E4 Movimento
 - [ ] E5 ERA5 via cdsapi
@@ -15,7 +15,21 @@ atualize a seção "Estado" ao fim de cada etapa.
 - [ ] E7 Mapa folium
 - [ ] E8 Documentação (Colab opcional)
 
-Próximo passo: decisões do usuário sobre a segmentação de Joinville e as coordenadas (ver "Estado da E1").
+Próximo passo: usuário anota 5 quadros no notebook 05 (seção 1) e manda as coordenadas; SAM 3 depende dos
+pesos `modelos/sam3.pt` (usuário pede acesso em huggingface.co/facebook/sam3). Depois: rodar a seção 2 do notebook 05
+e escolher o método de segmentação para o notebook 02.
+
+### Comparação de segmentação (adiantada da E2, 23/11/2026; decisão do usuário: opção (b) leve)
+- `pluma.anotacao`: anotação por cliques (ipympl + ipywidgets; SAM 2 com a imagem codificada uma vez, ~0,07 s
+  por clique). Testado com cliques simulados. Referências em data/referencia/joinville_ure_2025-11-24/.
+- `pluma.metodos_seg`: SAM 2 vídeo (semente = referência; passo 3; ~6,5 s/quadro na CPU), SAM 3 texto
+  (ultralytics 8.4.216 tem SAM3SemanticPredictor; faltam os pesos; exige também timm e o CLIP do ultralytics,
+  instalados sozinhos na 1ª vez), limiar de escurecimento (referência).
+- `pluma.comparacao`: IoU/precisão/recall; quadro-semente fora da média; falha de detecção = IoU 0.
+- Notebook 05 testado de ponta a ponta com referências SUBSTITUTAS (descartadas). Diagnóstico da E1 copiado
+  para results/comparacao_segmentacao/diagnostico_E1/ (results/ não é versionado).
+- Testes: tests/test_segmentacao_e2.py (6).
+
 
 ### Estado da E1 (23/11/2026)
 Feito (não commitado ainda):

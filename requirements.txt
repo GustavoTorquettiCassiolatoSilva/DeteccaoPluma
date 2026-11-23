@@ -13,3 +13,5 @@ ultralytics
 xarray
 netCDF4
 cdsapi
+ipympl
+ipywidgets

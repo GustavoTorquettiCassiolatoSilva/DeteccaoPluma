@@ -70,7 +70,7 @@ PADRAO = {
     },
     "ambiente": {"temperatura_C": None, "orvalho_C": None},
     "deteccao": {
-        "detector": "roboflow",            # "roboflow", "ultralytics" ou "fundo" (subtração de fundo; DEMO)
+        "detector": "roboflow",            # "roboflow", "ultralytics", "sam3_texto" (sem YOLO) ou "fundo" (DEMO)
         "roboflow_url": None,              # a chave vem de ROBOFLOW_API_KEY (variável ou Secrets)
         "pesos_yolo": None,                # .pt para "ultralytics"
         "conf_min": 0.25,
@@ -79,13 +79,16 @@ PADRAO = {
         "segmentador": "sam2",             # "sam2" ou "nenhum" (usa a máscara do detector ou a caixa)
         "pesos_sam": "sam2.1_b.pt",
         "prompt": "interior",              # "interior", "centro" ou "caixa" (ver segmentation.segment_in_box)
+        "pesos_sam3": "sam3.pt",           # SAM 3 (huggingface.co/facebook/sam3), em modelos/
+        "texto_sam3": "smoke",             # prompt de texto do SAM 3
         "pos_processamento": "largest",    # "none", "largest" ou "full"
     },
     "analise": {
         "incerteza_rel_escala": 0.05,
         "x_min_m": 0.0,                    # exclui a zona de empuxo perto da chaminé do ajuste
         "bin_px": 8,
-        "referencia_dir": "data/referencia",   # máscaras feitas à mão: f<quadro de 6 dígitos>.png
+        "referencia_dir": "data/referencia",   # máscaras de referência: f<quadro de 6 dígitos>.png (+ .json dos cliques)
+        "quadros_referencia": [],          # quadros a anotar (notebook 05); espalhar pelos trechos
         "semente": 0,
     },
     "demo": {                              # só no modo demo: parâmetros do vídeo sintético
@@ -98,7 +101,7 @@ _ESCOLHAS = {
     ("modo",): ("video", "demo"),
     ("camera", "azimute_referencia"): ("magnetico", "verdadeiro"),
     ("vento", "fonte"): ("era5", "manual"),
-    ("deteccao", "detector"): ("roboflow", "ultralytics", "fundo"),
+    ("deteccao", "detector"): ("roboflow", "ultralytics", "sam3_texto", "fundo"),
     ("segmentacao", "segmentador"): ("sam2", "nenhum"),
     ("segmentacao", "prompt"): ("interior", "centro", "caixa"),
     ("segmentacao", "pos_processamento"): ("none", "largest", "full"),

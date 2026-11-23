@@ -242,7 +242,7 @@ class BackgroundDiffDetector:
         return Detection((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), 1.0, m)
 
 
-def build_detector(det: dict, video_path=None, background=None, tau=None, api_key=None):
+def build_detector(det: dict, video_path=None, background=None, tau=None, api_key=None, sam3_cfg=None):
     """Detector a partir da seção `deteccao` da config.
 
     Devolve (detector, descrição). A descrição entra na identidade do cache e no registro (§10).
@@ -268,6 +268,17 @@ def build_detector(det: dict, video_path=None, background=None, tau=None, api_ke
                     dict(detector="fundo", fundo="informado", tau=None if tau is None else round(float(tau), 4)))
         return (BackgroundDiffDetector.from_video(video_path, tau=tau),
                 dict(detector="fundo", fundo="mediana de 40 quadros", tau=tau))
+    if kind == "sam3_texto":
+        from pathlib import Path
+
+        from .metodos_seg import Sam3TextDetector
+        from .paths import project_root
+
+        w = Path(sam3_cfg["pesos_sam3"]) if sam3_cfg else Path("sam3.pt")
+        w = w if w.is_absolute() else project_root() / "modelos" / w
+        texto = sam3_cfg["texto_sam3"] if sam3_cfg else "smoke"
+        return (Sam3TextDetector(w, texto, conf=float(det["conf_min"])),
+                dict(detector="sam3_texto", pesos=w.name, texto=texto, conf_min=float(det["conf_min"])))
     raise ValueError(f"detector desconhecido: {kind}")
 
 
