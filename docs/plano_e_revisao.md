@@ -26,8 +26,36 @@ atualize a seção "Estado" ao fim de cada etapa.
    marcados como descartados).
 3. Ordem das etapas: E4+E5 -> E3b -> E5b -> E5c -> E6 -> E7 -> E8 (detalhes em "Plano").
 
-Próximo passo: E3b (comparação de detectores; escolher com o usuário 1-2 modelos públicos do Roboflow Universe). E4 e E5 feitas e commitadas (plano aprovado em 23/11/2026; commit ao fim de cada parte, E4 e depois E5,
-porque o computador do usuário está instável).
+Próximo passo: AGUARDAR instruções do usuário (projeto pausado em 23/11/2026; ver "Decisões pendentes (23/11/2026)" abaixo;
+a E3b só começa quando o usuário mandar). E4 e E5 feitas e commitadas (plano aprovado em 23/11/2026; commit ao fim de cada
+parte, E4 e depois E5, porque o computador do usuário está instável).
+
+### Decisões pendentes (23/11/2026)
+Registradas a pedido do usuário para analisar depois; NADA disso foi implementado. Motivo da pausa: o vídeo principal pode
+ser trocado, e várias decisões dependem disso.
+1. **Possível troca do vídeo principal.** O de Joinville tem câmera na mão, calmaria e vento quase na linha de visada.
+2. **Verificação de direção.** Avaliar:
+   - regra de calmaria também para o ERA5 (hoje só as estações têm o limiar de 0,5 m/s);
+   - resposta "inconclusivo" quando a incerteza de Δ (azimute da câmera ± incerteza da direção do vento) não define o
+     lado esperado na imagem;
+   - rever a frase "o ERA5 erra a direção em 90°–166°": nesses horários o ERA5 dava só 0,3–0,4 m/s (quase calmo), e aí a
+     direção não tem sentido. A frase aparece em docs/metodologia.md (vento, E5), docs/registro_experimentos.md (decisão
+     da E5), no "Estado da E5" abaixo e na mensagem do commit ccb3b79.
+3. **Referência de vento.** Avaliar usar o ERA5 como única referência (como no §9 do guia), com METAR/INMET só como
+   informação complementar.
+4. **Teste "semi-real".** ERA5 real de uma hora com vento + vídeo sintético gerado com esse vento, para validar o caminho
+   completo com ERA5 (download, geometria, Δ, K).
+5. **Ideias para o mapa da E7.**
+   - fundo de satélite gratuito (ex.: Esri; não Google);
+   - origem na chaminé;
+   - seta observada e seta do ERA5;
+   - setas do ERA5 nas células vizinhas;
+   - anéis de distância;
+   - áreas coloridas de influência relativa, rotuladas "estimativa de modelo";
+   - área circular em calmaria.
+6. **Pendentes, sem decisão:**
+   - estimador principal de velocidade (Farnebäck × Lucas-Kanade; no DEMO, −6,2% × −1,6%). Não trocar agora;
+   - lista de modelos de fumaça do Roboflow Universe para a E3b: não pesquisar até o usuário pedir.
 
 ### Estado da E5 (23/11/2026)
 - `pluma.observado`: INMET (arquivo anual; `obter_inmet` guarda só a estação e apaga o ZIP; `ler_inmet`), METAR do IEM
