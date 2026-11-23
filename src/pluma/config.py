@@ -104,6 +104,16 @@ PADRAO = {
         "dist_fragmento_px": 15.0,         # pedaço solto a até isso (px × zoom) de uma pluma = fragmento dela (fora da máscara)
         "min_obs": 3,                      # pluma sem chaminé vista em menos quadros que isso = transitória (só contada)
     },
+    "fluxo": {                             # movimento aparente pelo fluxo óptico (pluma.flow.movimento), por trecho
+        "par": "analise",                  # "analise" (quadros analisados consecutivos; escolhido no DEMO, experimentos/e4_intervalo_par.py) ou "curto" (~dt_curto_s)
+        "dt_curto_s": 0.1,                 # intervalo do par curto (mínimo 1 quadro do vídeo)
+        "passa_alta_px": 12.0,             # σ do passa-alta (tira contorno/céu, deixa a textura); 0 = desliga
+        "grad_pct": 50.0,                  # pixels válidos: gradiente >= este percentil dentro da máscara...
+        "dif_pct": 50.0,                   # ...e variação temporal >= este percentil (borda parada não entra)
+        "fb_max_px": 1.0,                  # erro máximo no teste ida e volta (px)
+        "faixa_altura_px": 40.0,           # subida por faixas de altura acima do topo da chaminé (px na escala do 1º trecho)
+        "lk": True,                        # 2º estimador (Lucas-Kanade) para comparação
+    },
     "saida": {                             # vídeo de saída com sobreposição e revisão de qualidade (pluma.saida_video)
         "video": True,                     # gerar MP4 H.264 + GIF (taxa da análise; quadros descartados aparecem marcados)
         "gif_largura": 320,                # largura (px) do GIF exibido no notebook

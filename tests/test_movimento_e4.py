@@ -124,3 +124,41 @@ def test_combinar_e_n_efetivo():
     assert janelas.n_efetivo(rng.normal(size=400)) > 250
     ar = np.cumsum(rng.normal(size=400)) * 0 + np.convolve(rng.normal(size=440), np.ones(40) / 40, "valid")[:400]
     assert janelas.n_efetivo(ar) < 60                          # série muito correlacionada: poucas amostras independentes
+
+
+def test_tendencia_exige_amostras_independentes():
+    t = np.linspace(0, 1.6, 9)
+    y = 100 + 30 * t + np.convolve(np.random.default_rng(3).normal(0, 1, 13), np.ones(5) / 5, "valid")
+    tr = janelas.tendencia_por_trecho(pd.DataFrame(dict(t_s=t, y=y, trecho=0)), "y", min_n_eff=8)
+    assert tr.veredito.iloc[0].startswith("amostra insuficiente")
+    rng = np.random.default_rng(4)
+    t2 = np.linspace(0, 300, 300)
+    tr2 = janelas.tendencia_por_trecho(pd.DataFrame(dict(t_s=t2, y=100 - 0.05 * t2 + rng.normal(0, 1, 300), trecho=0)), "y")
+    assert tr2.veredito.iloc[0] == "diminuindo"
+
+
+def test_ruido_do_registro_e_concordancia():
+    from pluma import camera
+    rng = np.random.default_rng(5)
+    t = np.linspace(0, 4, 21)
+    r = camera.ruido_registro(10 * t + rng.normal(0, 0.5, 21), -5 * t ** 2 + rng.normal(0, 0.5, 21))   # trajetória suave + ruído 0,5 px
+    assert 0.3 < r["sx"] < 0.8 and 0.3 < r["sy"] < 0.8 and r["n"] == 21
+    assert np.isnan(camera.ruido_registro([1, 2], [1, 2])["sx"])
+    pa = dict(por_trecho=pd.DataFrame(dict(trecho=[0, 1], media=[6.5, 2.6], ep=[0.5, 0.4])))
+    pb = dict(por_trecho=pd.DataFrame(dict(trecho=[0, 1], media=[7.2, 1.0], ep=[0.5, 0.3])))
+    c = janelas.concordancia(pa, pb, "farneback", "lk")
+    assert list(c.concordam) == [True, False] and c.z.iloc[1] == pytest.approx(-3.2)
+
+
+def test_tempo_de_renovacao_e_regra_de_duracao():
+    m = np.zeros((200, 100), bool)
+    m[20:180, 40:60] = True                                   # pluma vertical: 160 px de altura
+    ext = flow.extensao_ao_longo(m, 0.0, 8.0)
+    assert ext == pytest.approx(0.9 * 159, abs=2)             # entre os percentis 5 e 95
+    assert flow.tempo_renovacao(ext, 0.0, 8.0) == pytest.approx(ext / 8)
+    assert flow.extensao_ao_longo(m, 8.0, 0.0) == pytest.approx(0.9 * 19, abs=2)   # deitada: largura
+    assert np.isnan(flow.tempo_renovacao(np.nan, 1, 1)) and np.isnan(flow.extensao_ao_longo(m, 0, 0))
+    t = np.linspace(0, 4, 21)
+    df = pd.DataFrame(dict(t_s=t, y=100 + 20 * t + np.random.default_rng(6).normal(0, 1, 21), trecho=0))
+    tr = janelas.tendencia_por_trecho(df, "y", tau_s={0: 18.0}, min_n_eff=0)
+    assert tr.veredito.iloc[0].startswith("inconclusivo") and tr.tau_s.iloc[0] == 18.0

@@ -158,9 +158,12 @@ class Sobreposicao:
     df: tabela por (quadro, pluma) do processamento (frame, t_s, trecho, pluma, detected, arquivo, fonte_x, fonte_y
     e, no modo vídeo, origem, fonte_semente, dist_semente). ids: ordem fixa das plumas (chaminés primeiro).
     caixas: {quadro: [dict(box, conf)]} do detector (None = sem caixas: só o retângulo da máscara).
+    vetores: {(quadro, pluma): dict(vx_px_s, w_px_s, x, y[, vx_m_s, w_m_s])} do fluxo (E4): uma seta por pluma, com
+    comprimento = deslocamento em `seta_s` segundos (None = escolhido para a seta típica ter ~12% da largura).
     """
 
-    def __init__(self, df, ids, caixas=None, nome_detector="YOLO", fps_video=30.0, frac_min=0.3, carregar=load_mask_file):
+    def __init__(self, df, ids, caixas=None, nome_detector="YOLO", fps_video=30.0, frac_min=0.3, carregar=load_mask_file,
+                 vetores=None, seta_s=None):
         self.df = df
         self.ids = list(ids) + sorted(set(df.pluma) - set(ids), key=lambda x: (len(str(x)), str(x)))
         self.cores = cores_por_id(self.ids)
@@ -171,6 +174,18 @@ class Sobreposicao:
         self.carregar = carregar
         self.por_q = {int(q): g for q, g in df.groupby("frame")}
         self._fontes = {}
+        self.vetores = vetores or {}
+        self.seta_s = seta_s
+        self.linhas_pluma = 2 if self.vetores else 1      # 2ª linha por pluma: o fluxo
+
+    def _escala_seta(self, W):
+        """Segundos representados pela seta: valor 'redondo' que deixa a seta mediana com ~12% da largura."""
+        if self.seta_s is None:
+            v = [np.hypot(a["vx_px_s"], a["w_px_s"]) for a in self.vetores.values()]
+            v = [x for x in v if np.isfinite(x) and x > 0]
+            alvo = 0.12 * W / float(np.median(v)) if v else 1.0
+            self.seta_s = min([0.5, 1, 2, 5, 10, 20, 30, 60], key=lambda n: abs(np.log(n / alvo)))
+        return self.seta_s
 
     # ----- plano (dados) de um quadro
     def plano(self, q, t):
@@ -198,6 +213,8 @@ class Sobreposicao:
                 p.update(caixa=retangulo(p["mascara"]), caixa_origem="mascara", conf=None)
             else:
                 p.update(caixa=None, caixa_origem=None, conf=None)
+        for p in plumas:
+            p["vetor"] = self.vetores.get((q, p["id"])) if p["mascara"] is not None else None
         ordem = {pid: i for i, pid in enumerate(self.ids)}
         plumas.sort(key=lambda p: ordem.get(p["id"], len(ordem)))
         return dict(frame=q, t_s=float(t), trecho=int(g.trecho.iloc[0]) if "trecho" in g else None,
@@ -214,7 +231,8 @@ class Sobreposicao:
             cx = p["caixa"] or (np.nan,) * 4
             out.append(dict(base, pluma=p["id"], estado_pluma=p["estado"], fonte_semente=p["fonte_semente"],
                             dist_semente=p["dist_semente"], caixa_origem=p["caixa_origem"], conf=p["conf"],
-                            x1=cx[0], y1=cx[1], x2=cx[2], y2=cx[3]))
+                            x1=cx[0], y1=cx[1], x2=cx[2], y2=cx[3],
+                            vx_px_s=(p.get("vetor") or {}).get("vx_px_s"), w_px_s=(p.get("vetor") or {}).get("w_px_s")))
         for c in plano["soltas"]:
             out.append(dict(base, pluma=None, estado_pluma=None, caixa_origem="detector_sem_pluma", conf=c.get("conf"),
                             x1=c["box"][0], y1=c["box"][1], x2=c["box"][2], y2=c["box"][3]))
@@ -235,8 +253,11 @@ class Sobreposicao:
         return int(np.clip(round(W / 36), 11, 22))
 
     def _legenda(self):
-        return [("solida", f"caixa do {self.det} (confiança)"), ("tracejada", f"retângulo da máscara ({self.det} não achou a pluma)"),
-                ("solta", f"{self.det} sem pluma"), ("cruz", "topo da chaminé"), ("mancha", "máscara (cor = ID)")]
+        itens = [("solida", f"caixa do {self.det} (confiança)"), ("tracejada", f"retângulo da máscara ({self.det} não achou a pluma)"),
+                 ("solta", f"{self.det} sem pluma"), ("cruz", "topo da chaminé"), ("mancha", "máscara (cor = ID)")]
+        if self.vetores:
+            itens.append(("seta", f"fluxo: seta = deslocamento em {_num(self.seta_s or 1, 1 if (self.seta_s or 1) % 1 else 0)} s"))
+        return itens
 
     def _layout_legenda(self, draw, W, fs, y0):
         """Posições (x, y, tipo, texto) dos itens da legenda, quebrando linha; devolve (itens, y final)."""
@@ -255,7 +276,9 @@ class Sobreposicao:
 
         fs = self._tam(W)
         d = ImageDraw.Draw(Image.new("RGB", (W, 10)))
-        y = fs // 2 + int(1.8 * fs) + len(self.ids) * int(1.45 * fs) + fs // 3
+        if self.vetores:
+            self._escala_seta(W)
+        y = fs // 2 + int(1.8 * fs) + self.linhas_pluma * len(self.ids) * int(1.45 * fs) + fs // 3
         _, yf = self._layout_legenda(d, W, fs, y)
         h = yf + fs // 2
         return h + (h + 0) % 2
@@ -281,6 +304,30 @@ class Sobreposicao:
         elif p["caixa_origem"] == "mascara":
             t += " · caixa: máscara"
         return t
+
+    def _texto_fluxo(self, p):
+        v = p.get("vetor")
+        if not v or not np.isfinite(v.get("w_px_s", np.nan)):
+            return "fluxo: sem medida neste quadro"
+        t = f"fluxo: sobe {_num(v['w_px_s'], 1)} px/s"
+        if np.isfinite(v.get("w_m_s", np.nan)):
+            t += f" ({_num(v['w_m_s'], 2)} m/s)"
+        return t + f" · lateral {'+' if v['vx_px_s'] >= 0 else '−'}{_num(abs(v['vx_px_s']), 1)} px/s"
+
+    @staticmethod
+    def _seta(d, x0, y0, x1, y1, cor, larg):
+        """Seta com contorno preto (visível em céu claro ou escuro)."""
+        n = float(np.hypot(x1 - x0, y1 - y0))
+        if n < 1:
+            return
+        ux, uy = (x1 - x0) / n, (y1 - y0) / n
+        cab = max(6.0, 3.0 * larg)
+        base = (x1 - ux * cab, y1 - uy * cab)
+        tri = [(x1, y1), (base[0] - uy * cab * 0.6, base[1] + ux * cab * 0.6), (base[0] + uy * cab * 0.6, base[1] - ux * cab * 0.6)]
+        d.line([(x0, y0), base], fill=(0, 0, 0), width=larg + 3)
+        d.polygon(tri, fill=(0, 0, 0), outline=(0, 0, 0), width=3)
+        d.line([(x0, y0), base], fill=cor, width=larg)
+        d.polygon(tri, fill=cor)
 
     def _texto_que_cabe(self, d, xy, txt, largura, fs, cor):
         """Escreve txt reduzindo a fonte até caber em `largura` (mínimo 9 px; corta com reticências)."""
@@ -337,6 +384,10 @@ class Sobreposicao:
                 d.rectangle((x1, ty, x1 + tw, ty + th), fill=cor)
                 lum = 0.299 * cor[0] + 0.587 * cor[1] + 0.114 * cor[2]
                 d.text((x1 + 4, ty + 1), rot, fill=(0, 0, 0) if lum > 140 else (255, 255, 255), font=fp)
+            v = p.get("vetor")
+            if v and np.isfinite(v.get("w_px_s", np.nan)) and np.isfinite(v.get("x", np.nan)):
+                n = self._escala_seta(W)
+                self._seta(d, v["x"], v["y"], v["x"] + v["vx_px_s"] * n, v["y"] - v["w_px_s"] * n, cor, larg + 1)
             if p["fonte_xy"] is not None:
                 x, y = p["fonte_xy"]
                 r = max(6, W // 60)
@@ -362,7 +413,11 @@ class Sobreposicao:
                 self._texto_que_cabe(d, (fs // 2 + fs + 3, y), self._texto_pluma(p), W - fs // 2 - fs - 3 - fs // 2, fs,
                                      (235, 235, 235))
                 y += int(1.45 * fs)
-        y = H + H % 2 + fs // 2 + int(1.8 * fs) + len(self.ids) * int(1.45 * fs) + fs // 3
+                if self.vetores:
+                    self._texto_que_cabe(d, (fs // 2 + fs + 3, y), self._texto_fluxo(p), W - fs // 2 - fs - 3 - fs // 2, fs,
+                                         (200, 200, 200))
+                    y += int(1.45 * fs)
+        y = H + H % 2 + fs // 2 + int(1.8 * fs) + self.linhas_pluma * len(self.ids) * int(1.45 * fs) + fs // 3
         itens, _ = self._layout_legenda(d, W, fs, y)
         cor0, a = (235, 235, 235), 2 * fs
         for x, yy, tipo, txt in itens:
@@ -371,6 +426,8 @@ class Sobreposicao:
                 d.rectangle((x, yy + 2, x + a, yy + fs - 1), outline=cor0, width=2)
             elif tipo in ("tracejada", "solta"):
                 self._tracejado(d, (x, yy + 2, x + a, yy + fs - 1), cor0 if tipo == "tracejada" else COR_SOLTA, 2, 5, 3)
+            elif tipo == "seta":
+                self._seta(d, x, ym, x + a, ym, cor0, 2)
             elif tipo == "cruz":
                 d.line([(x + a / 2 - fs / 2, ym), (x + a / 2 + fs / 2, ym)], fill=cor0, width=2)
                 d.line([(x + a / 2, yy + 1), (x + a / 2, yy + fs)], fill=cor0, width=2)

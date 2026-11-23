@@ -55,15 +55,31 @@ def resumo_por_trecho(df, col, trecho_col="trecho", t_col="t_s", extras=()):
     return pd.DataFrame(rows)
 
 
-def tendencia_por_trecho(df, col, trecho_col="trecho", t_col="t_s", tau_s=None):
-    """Tendência (Theil-Sen + bootstrap em blocos, diffusion.trend_summary) DENTRO de cada trecho."""
+def tendencia_por_trecho(df, col, trecho_col="trecho", t_col="t_s", tau_s=None, min_n_eff=8.0):
+    """tau_s: tempo de renovação (s), um número ou {trecho: τ}; exige duração >= 5 τ para afirmar tendência."""
+    return _tendencia_por_trecho(df, col, trecho_col, t_col, tau_s, min_n_eff)
+
+
+def _tendencia_por_trecho(df, col, trecho_col, t_col, tau_s, min_n_eff):
+    """Tendência (Theil-Sen + bootstrap em blocos, diffusion.trend_summary) DENTRO de cada trecho.
+
+    Com menos de `min_n_eff` amostras INDEPENDENTES (n efetivo dos resíduos) o veredito é "amostra insuficiente":
+    quadros vizinhos de um trecho curto são quase a mesma medida, e o bootstrap daria um IC estreito demais
+    (Joinville, 2º trecho: 9 quadros em 1,6 s, n efetivo ~3, saía 'aumentando' +336%/min)."""
     rows = []
     for k, g in df.groupby(trecho_col, sort=True):
-        tr = trend_summary(g[t_col], g[col], tau_s=tau_s)
+        tau = tau_s.get(k) if isinstance(tau_s, dict) else tau_s
+        tr = trend_summary(g[t_col], g[col], tau_s=tau if tau is not None and np.isfinite(tau) else None)
         lo, hi = tr.get("ci_rel_pct_per_min", (np.nan, np.nan))
+        ne = tr.get("n_eff", np.nan)
+        ver = tr["verdict"]
+        if np.isfinite(ne) and ne < min_n_eff and not ver.startswith("amostra"):
+            ver = f"amostra insuficiente (n efetivo {ne:.1f} < {min_n_eff:g})"
         rows.append(dict(trecho=int(k), t0_s=float(g[t_col].min()), t1_s=float(g[t_col].max()), n=tr["n"],
+                         n_eff=round(float(ne), 1) if np.isfinite(ne) else np.nan,
+                         tau_s=float(tau) if tau is not None and np.isfinite(tau) else np.nan,
                          variacao_pct_por_min=tr.get("rel_pct_per_min", np.nan), ic95_lo=lo, ic95_hi=hi,
-                         veredito=tr["verdict"]))
+                         veredito=ver))
     return pd.DataFrame(rows)
 
 
@@ -113,3 +129,38 @@ def resultado_geral(resumo, zooms=None):
         zb = None if zooms is None else zooms.get(b["trecho"])
         comps.append(comparar_momentos(a, b, za, zb))
     return dict(por_trecho=resumo, comparacoes=pd.DataFrame(comps), combinacao=combinar(resumo.media, resumo.ep))
+
+
+def relatorio(res, nome, nd=2, unidade=""):
+    """Texto do resultado geral: valores por trecho, comparação de dois momentos e combinação declarada."""
+    u = f" {unidade}" if unidade else ""
+    ls = [f"{nome} — por trecho (janelas independentes):"]
+    for r in res["por_trecho"].itertuples():
+        ls.append(f"  trecho {r.trecho} ({r.t0_s:.1f}–{r.t1_s:.1f} s; n = {r.n}, n efetivo = {r.n_eff:.1f}): "
+                  f"{r.media:.{nd}f} ± {r.ep:.{nd}f}{u}")
+    for c in res["comparacoes"].itertuples():
+        zt = "" if c.razao_zoom is None or c.razao_zoom != c.razao_zoom else f", zoom ×{c.razao_zoom:.2f}"
+        comp = "compatíveis" if c.compativel_2sigma else ("diferentes" if c.compativel_2sigma is False else "sem incerteza")
+        ls.append(f"  trecho {c.trecho_a} → {c.trecho_b} (dois momentos, {c.intervalo_s:.1f} s depois{zt}): "
+                  f"diferença {c.diferenca:+.{nd}f} ± {c.sigma:.{nd}f}{u} ({comp} em 2σ; não é tendência)")
+    cb = res["combinacao"]
+    if cb["n"]:
+        ls.append(f"  combinação: {cb['media']:.{nd}f} ± {cb['sigma']:.{nd}f}{u} ({cb['nota']}"
+                  + (f"; χ² = {cb['chi2']:.2f} com {cb['gl']} g.l." + (f", p = {cb['p']:.3g}" if cb["compativeis"] else "")
+                     if cb["gl"] else "") + ")")
+    else:
+        ls.append(f"  combinação: {cb['nota']}")
+    return "\n".join(ls)
+
+
+def concordancia(res_a, res_b, nome_a="A", nome_b="B"):
+    """Dois estimadores da mesma grandeza, trecho a trecho: diferença em unidades de σ (|z| > 2 = discordam)."""
+    a, b = res_a["por_trecho"].set_index("trecho"), res_b["por_trecho"].set_index("trecho")
+    rows = []
+    for k in a.index.intersection(b.index):
+        d = b.media[k] - a.media[k]
+        s = float(np.hypot(a.ep[k], b.ep[k]))
+        z = d / s if s > 0 else np.nan
+        rows.append({"trecho": int(k), nome_a: a.media[k], nome_b: b.media[k], "diferenca": d, "z": z,
+                     "concordam": bool(abs(z) <= 2) if np.isfinite(z) else None})
+    return pd.DataFrame(rows)

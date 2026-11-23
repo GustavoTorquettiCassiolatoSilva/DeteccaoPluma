@@ -168,3 +168,21 @@ def test_revisao_de_qualidade_ordena_por_gravidade():
     rev0 = sv.revisao_qualidade(df[df.detected], tab.assign(iou_anterior=0.9, dvar_area_pct=1.0))
     qs, nota = sv.escolher_quadros_revisao(rev0, tab, n=1)
     assert len(rev0) == 0 and qs == [6] and "nenhum" in nota
+
+
+def test_seta_de_fluxo_e_linha_do_fluxo(tmp_path):
+    fr = np.full((H, W, 3), 200, np.uint8)
+    m = caixa(60, 40, 100, 100)
+    df = _df(tmp_path, [dict(frame=0, t_s=0.0, trecho=0, pluma="C1", m=m, fonte_x=80.0, fonte_y=100.0,
+                             origem="propagada", fonte_semente="cliques", dist_semente=6)])
+    vet = {(0, "C1"): dict(vx_px_s=2.0, w_px_s=10.0, x=80.0, y=80.0, w_m_s=1.08, vx_m_s=0.2)}
+    s = sv.Sobreposicao(df, ["C1"], vetores=vet)
+    sem = sv.Sobreposicao(df, ["C1"])
+    assert s.altura_faixa(W) > sem.altura_faixa(W)          # 2ª linha por pluma (fluxo) e item da legenda
+    assert s.seta_s == 2                                    # 12% de 160 px / 10,2 px/s ≈ 1,9 s -> 2 s
+    img = s.desenhar(fr, s.plano(0, 0.0))
+    ponta = img[80 - 18:80 - 8, 82:86]                      # seta sobe ~20 px a partir de (80, 80)
+    assert (np.abs(ponta.astype(int) - 200).sum(-1) > 60).any()
+    assert "sobe 10,0 px/s (1,08 m/s)" in s._texto_fluxo(s.plano(0, 0.0)["plumas"][0])
+    assert s.linhas_tabela(s.plano(0, 0.0))[0]["w_px_s"] == 10.0
+    assert "sem medida" in s._texto_fluxo(dict(vetor=None))

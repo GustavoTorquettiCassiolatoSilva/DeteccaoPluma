@@ -9,7 +9,8 @@ atualize a seção "Estado" ao fim de cada etapa.
 - [x] E1 Caso de exemplo + entradas geográficas (23/11/2026; coordenadas estimadas no Google Maps/Street View (mar/2025), não medidas no local; segmentação resolvida na E2)
 - [x] E2 Várias plumas e rastreio (23/11/2026; SAM 2 em vídeo como padrão, IDs por chaminé; sem vídeo real com 2+ plumas, verificado no DEMO de duas plumas)
 - [x] E3 Vídeo de saída com sobreposição (23/11/2026; MP4 H.264 + GIF no notebook)
-- [ ] E4 + E5 Movimento por trecho (fluxo, subida, vetor no vídeo) + vento ERA5 das horas vizinhas e INMET
+- [x] E4 Movimento por trecho (23/11/2026; fluxo por textura, câmera descontada, subida, seta no vídeo, trechos como janelas)
+- [ ] E5 Vento ERA5 das horas vizinhas + INMET (estação de Joinville) + METAR SBJV
 - [ ] E3b Comparação de detectores (YOLO atual, 1-2 modelos públicos do Roboflow Universe, SAM 3)
 - [ ] E5b Super-resolução em volta da pluma (avaliada no notebook 03)
 - [ ] E5c Opacidade por Beer-Lambert (teste de conservação; opacidade como semente do SAM 2)
@@ -25,8 +26,39 @@ atualize a seção "Estado" ao fim de cada etapa.
    marcados como descartados).
 3. Ordem das etapas: E4+E5 -> E3b -> E5b -> E5c -> E6 -> E7 -> E8 (detalhes em "Plano").
 
-Próximo passo: E4 + E5 em andamento (plano aprovado em 23/11/2026; commit ao fim de cada parte, E4 e depois E5,
+Próximo passo: E5 (E4 feita e commitada) (plano aprovado em 23/11/2026; commit ao fim de cada parte, E4 e depois E5,
 porque o computador do usuário está instável).
+
+### Estado da E4 (23/11/2026)
+- `pluma.flow`: `passa_alta` (σ 12 px), `pixels_validos` (textura + variação temporal + ida e volta), `fluxo_textura`
+  (Farnebäck, menos o deslocamento da câmera), `fluxo_lk` (2º estimador), `subida_por_altura`, `k_do_par`, `movimento`
+  (pares a partir de cada quadro analisado), `extensao_ao_longo` + `tempo_renovacao` (τ = extensão ÷ velocidade).
+- `pluma.janelas`: `n_efetivo`, `resumo_por_trecho`, `tendencia_por_trecho` (exige n efetivo >= 8 e duração >= 5 τ),
+  `comparar_momentos`, `combinar` (inverso da variância + qui-quadrado), `resultado_geral`, `relatorio`, `concordancia`.
+  `camera.ruido_registro` (limite superior pelo 2º diferença da trajetória do topo da chaminé).
+- Notebook 02: nova seção A2 "Movimento por trecho" (tabela por trecho, diagnóstico Farnebäck × LK, câmera descontada,
+  ruído do registro, figura, tendência da área com τ); célula 10 só com a comparação de dois momentos da área; parte B
+  verifica a direção por trecho; parte C com tendência por trecho; vídeo com uma seta por pluma e a linha "fluxo".
+  Config: seção `fluxo`. Saídas: fluxo_optico.csv, subida_por_altura.csv, movimento_por_trecho.csv, movimento.png.
+- Experimento do par (decisão 2; `experimentos/e4_intervalo_par.py`), DEMO contra a verdade EXATA de cada par: Farnebäck
+  −6,2% (par da análise) × −6,4% (curto); LK −1,6% × −2,3%. Escolhido `par: analise`, mas a diferença é menor que o erro da
+  média (~1,4%). Um "+0,7%" relatado antes estava ERRADO (mediana de distribuição bimodal: no sintético a textura anda
+  um número inteiro de px por quadro); está corrigido aqui, na metodologia e no registro de experimentos.
+- Verificação:
+  - Testes: 131 passaram (tests/test_movimento_e4.py: 11; test_saida_video: +1).
+  - DEMO uma pluma (pluma-20261123T222755Z): lateral 2,36 ± 0,03 m/s contra 2,60 (−9,2%; LK −6,9%; antes 0,13 m/s);
+    τ pelo fluxo 29 s contra L/U 32 s; K = 1,96 e IoU 0,89/0,86/0,85 (iguais).
+  - DEMO duas plumas (pluma-20261123T222910Z): 2,36 e ~2,3 m/s (as duas plumas); K = 1,97 (igual).
+  - Joinville (pluma-20261123T223055Z): câmera descontada ~24 px/s (trecho 0) e ~13 px/s (trecho 1), MAIOR que a
+    fumaça; sem o desconto a subida no trecho 0 seria 18 ± 15 px/s, com ele 6,5 ± 2,3 por par. Subida (px/s na escala do
+    1º trecho): trecho 0 = 6,5 ± 0,5 (LK 7,7: concordam); trecho 1 = 2,6 ± 0,4 (LK 1,0: DISCORDAM, z = −3, aviso no
+    notebook). Combinação 4,3 ± 0,3 px/s ≈ 0,46 m/s ± 0,04 (estat.) ± 0,22 (escala 49%), marcada como só indicativa
+    (trechos incompatíveis). Área: 394 ± 3 m² e 361 ± 7 m² (dois momentos, 11 s e zoom ×1,72 depois). Tendência da área:
+    trecho 0 "amostra insuficiente", trecho 1 "inconclusivo" (2 s < 5 τ = 331 s); antes da regra o trecho 1 saía
+    "aumentando +336%/min" (artefato). IoU fora das sementes 0,806 (igual).
+- Limitações: os dois estimadores subestimam alguns % no DEMO; em Joinville o resultado depende do registro (ruído
+  <= 1 px por quadro, já dentro da dispersão); só a translação no topo da chaminé é descontada (zoom e rotação no trecho
+  desprezados); o trecho 1 tem 9 quadros e os estimadores discordam.
 
 ### Decisões do usuário para a E4 + E5 (23/11/2026)
 1. Descontar o deslizamento da câmera subtraindo do vetor de fluxo o deslocamento do topo da chaminé já medido pelo

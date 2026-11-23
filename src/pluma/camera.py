@@ -136,3 +136,15 @@ def register_frames(path, frames, ref_frame, ref_xy=None, y0_frac=0.4, pontos=No
             row[f"fx_{k}"], row[f"fy_{k}"] = apply(s["M"], xy)
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+def ruido_registro(xs, ys):
+    """Ruído de medida do registro (px) a partir da trajetória do topo da chaminé num trecho: a mão move a câmera
+    suavemente e o erro de medida é ~branco; para ruído branco de desvio σ, a 2ª diferença tem variância 6σ².
+    É um limite SUPERIOR (tremores rápidos da mão também entram). Devolve dict(sx, sy, n)."""
+    x, y = np.asarray(xs, float), np.asarray(ys, float)
+    ok = np.isfinite(x) & np.isfinite(y)
+    x, y = x[ok], y[ok]
+    if len(x) < 4:
+        return dict(sx=np.nan, sy=np.nan, n=int(len(x)))
+    return dict(sx=float(np.std(np.diff(x, 2)) / np.sqrt(6)), sy=float(np.std(np.diff(y, 2)) / np.sqrt(6)), n=int(len(x)))

@@ -91,6 +91,16 @@ plumas:                         # identidade de várias plumas (ver docs/metodol
   dist_fragmento_px: 15         # pedaço solto perto de uma pluma = fragmento dela (fora da máscara)
   min_obs: 3                    # pluma sem chaminé vista em menos quadros = transitória
 
+fluxo:                          # movimento aparente (fluxo óptico) por trecho de câmera parada
+  par: analise                  # analise (quadros analisados consecutivos; ligeiramente melhor no DEMO) | curto (~0,1 s)
+  dt_curto_s: 0.1
+  passa_alta_px: 12             # tira o contorno parado e deixa a textura (sem isso o fluxo sai ~0)
+  grad_pct: 50
+  dif_pct: 50
+  fb_max_px: 1.0                # teste ida e volta
+  faixa_altura_px: 40           # subida por faixa de altura acima da chaminé
+  lk: true                      # 2º estimador (Lucas-Kanade)
+
 saida:                          # vídeo de saída (MP4 H.264 + GIF reduzido para o notebook) e revisão de qualidade
   video: true
   gif_largura: 320              # largura do GIF exibido no notebook (px)

@@ -131,7 +131,8 @@ def subida_por_altura(r, topo_y, faixa_px=40.0, zoom=1.0, min_px=20):
 
 def passa_alta(gray, sigma_px=12.0, ganho=4.0):
     """Tira a escala grande (contorno da pluma, céu) e deixa a textura: g − Gauss(g, σ), recentrado em 128.
-    Sem isso, num núcleo/contorno estacionário o Farnebäck dá ~0 (DEMO: −92% contra +0,7% com σ = 12 px)."""
+    Sem isso, num núcleo/contorno estacionário o Farnebäck dá ~0 (DEMO: −92% sem passa-alta, −6% com σ = 12 px;
+    experimentos/e4_intervalo_par.py)."""
     if not sigma_px:
         return gray
     g = gray.astype(np.float32)
@@ -207,6 +208,25 @@ def movimento(path, quadros, plumas, carregar, fps_video, k, trecho_de, cam_xy=N
             pares[c] = np.nan
     return pares[cols], pd.DataFrame(alt, columns=["frame0", "trecho", "pluma", "t_s", "altura0_px", "altura1_px",
                                                    "w_px_s", "n", "w_m_s"])
+
+
+def extensao_ao_longo(mask, vx, w, pct=(5, 95)):
+    """Extensão (px) da máscara ao longo da direção do movimento (vx, w; w > 0 = para cima), entre os percentis pct
+    da projeção dos pixels. NaN se não houver direção."""
+    n = float(np.hypot(vx, w))
+    ys, xs = np.nonzero(mask)
+    if not n or not np.isfinite(n) or xs.size == 0:
+        return np.nan
+    proj = (xs * vx - ys * w) / n            # y da imagem cresce para baixo: subir = −y
+    lo, hi = np.percentile(proj, pct)
+    return float(hi - lo)
+
+
+def tempo_renovacao(extensao_px, vx, w):
+    """τ (s) = extensão da pluma na direção do movimento ÷ velocidade (tudo em px e px/s: não depende da escala).
+    Para a pluma deitada pelo vento equivale a L/U; para a vertical, altura visível / subida."""
+    v = float(np.hypot(vx, w))
+    return float(extensao_px / v) if v > 0 and np.isfinite(extensao_px) else np.nan
 
 
 def vorticity(flow, fps):
