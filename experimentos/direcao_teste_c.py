@@ -57,7 +57,9 @@ def config_do_caso(nome, c, ex, video):
         deteccao=dict(detector="fundo"),
         superres=dict(modo="nunca"),    # 'fundo' + SR = erro conhecido (o fundo não é ampliado); ver RELATORIO_NOITE
         analise=dict(referencia_dir=str((OUT / "sem_referencias").relative_to(root))),
-        segmentacao=dict(sementes_dir=str((OUT / "sem_cliques").relative_to(root))),
+        # vento constante: a pluma junto da chaminé está em todos os quadros e entra no fundo (mediana) do detector
+        # 'fundo'; a semente sai pela opacidade, que cobre só 10–20% do disco logo acima do topo (padrão 30%)
+        segmentacao=dict(sementes_dir=str((OUT / "sem_cliques").relative_to(root)), semente_cobertura_min=0.05),
     )
 
 

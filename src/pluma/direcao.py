@@ -155,6 +155,10 @@ HFOV_SUPOSTO = (65.0, 15.0)  # campo de visão suposto (celular) quando falta: m
 FAIXA_DIST_SEM_DADO = (50.0, 2000.0)
 FRAC_LARGURA = 0.5         # incerteza do ponto distante = 0,5 × largura (σ perpendicular) da parte distante, em px
 FRAC_VALIDOS_MIN = 0.05     # sorteios sem solução = subidas que a imagem exclui (rejeição); < 5% válidos = inconsistência
+ALONGAMENTO_MIN = 3.0       # comprimento aparente da parte distante / largura dela abaixo disso: pluma vista de frente ou
+                            # de costas (na linha de visada). Teste C: linha de visada 2,1–2,3; demais casos >= 5,5.
+                            # Sem este critério o ponto "mais distante" vira a largura da pluma e o azimute sai puxado para
+                            # a perpendicular com margem estreita demais (visada_afasta: 120° ± 40° com verdade 41°).
 
 DICAS = {
     "fixa": "câmera parada (tripé ou apoiada)",
@@ -428,7 +432,14 @@ def estimar_direcao(quadros, W, H, eixo_graus=None, sigma_eixo=5.0, hfov_graus=N
     m_psi, s_psi, ic_psi = _circ(psi)
     m_psi = (m_psi + 180) % 360 - 180
     lat = dict(prob_direita=round(pd_, 3))
-    if plv >= 0.9:
+    # pluma vista de frente ou de costas: curta e larga na imagem (o comprimento está escondido pela perspectiva)
+    alonga = float(np.median([p["d_px"] / max(p["largura_px"], 1.0) for p in pts]))
+    geo_["alongamento_aparente"] = round(alonga, 2)
+    na_visada = alonga < ALONGAMENTO_MIN
+    if na_visada:
+        lat.update(lado="na linha de visada", motivo=(f"pluma curta e larga na imagem (comprimento aparente {alonga:.1f}× a largura "
+                                                      f"< {ALONGAMENTO_MIN:.0f}): vista de frente ou de costas"))
+    elif plv >= 0.9:
         lat.update(lado="na linha de visada", motivo=f"{plv:.0%} dos sorteios com |ψ| < 20° ou > 160°")
     elif pd_ >= PROB_DECIDE:
         lat.update(lado="direita", motivo=f"{pd_:.0%} dos sorteios")
@@ -444,6 +455,8 @@ def estimar_direcao(quadros, W, H, eixo_graus=None, sigma_eixo=5.0, hfov_graus=N
         conflito = "na imagem, " + mi
     elif li in ("direita", "esquerda") and lat["lado"] in ("direita", "esquerda") and li != lat["lado"]:
         conflito = f"a imagem diz {li} e a geometria diz {lat['lado']}"
+    if na_visada:
+        conflito = None         # o lado da imagem é pequeno e não contradiz "na linha de visada"
     if conflito:
         lat.update(lado="inconclusivo", motivo=conflito, sugestao=f"{DICAS['fixa']}; {DICAS['longo']}")
     prof = dict(prob_afastando=round(pf, 3))
@@ -467,6 +480,13 @@ def estimar_direcao(quadros, W, H, eixo_graus=None, sigma_eixo=5.0, hfov_graus=N
     if sem_eixo:
         az.update(decidido=False, motivo="falta o azimute da câmera", sugestao="informe camera.azimute_graus (bússola ou rumo)")
         az.pop("graus"); az.pop("cardeal"); az.pop("ic95")
+    elif na_visada:
+        r0 = geo_["rumo_chamine_graus"]
+        az.update(decidido=False, candidatos=[round(r0, 1), round((r0 + 180) % 360, 1)],
+                  motivo=(f"fumaça na linha de visada (comprimento aparente {alonga:.1f}× a largura): {r0:.0f}° ({cardeal(r0)}, "
+                          f"afastando-se) ou {(r0 + 180) % 360:.0f}° ({cardeal(r0 + 180)}, vindo na direção da câmera), ± ~20°; "
+                          "uma câmera só não separa os dois"),
+                  sugestao=f"{DICAS['lado']} (outra posição de câmera, a ~90° desta)")
     elif conflito:
         az.update(decidido=False, motivo="lado da fumaça em conflito: " + conflito, sugestao=f"{DICAS['fixa']}; {DICAS['longo']}")
     elif s > SIGMA_AZ_MAX:
@@ -479,7 +499,9 @@ def estimar_direcao(quadros, W, H, eixo_graus=None, sigma_eixo=5.0, hfov_graus=N
         az.update(decidido=True, motivo="definido")
     res["azimute"] = az
     # ---------- (d) alcance
-    if sem_escala or not s_alc.size:
+    if na_visada:
+        res["alcance"] = dict(m=None, motivo="pluma na linha de visada: o comprimento fica escondido pela perspectiva (não se mede)")
+    elif sem_escala or not s_alc.size:
         res["alcance"] = dict(m=None, rel_dist=_resumo(s_alc / np.median(D)) if s_alc.size else None,
                               motivo="sem distância câmera-chaminé: alcance só relativo")
     else:
@@ -533,6 +555,9 @@ def texto_azimute(res):
     az = (res or {}).get("azimute") or {}
     if az.get("decidido"):
         return f"{az['graus']:.0f}° ± {az['sigma']:.0f}°, {az['cardeal']}"
+    if az.get("candidatos"):
+        a, b = az["candidatos"]
+        return f"inconclusivo ({a:.0f}° {cardeal(a)} ou {b:.0f}° {cardeal(b)}: linha de visada)"
     return "inconclusivo"
 
 
@@ -542,7 +567,8 @@ def texto_curto(res):
         return "direção da fumaça: não calculada"
     im, cam = res["imagem"], res.get("camera") or {}
     abrev = {"direita": "dir.", "esquerda": "esq.", "subindo": "sobe", "descendo": "desce", "inconclusivo": "?"}
-    t = f"Fumaça → {texto_azimute(res)}" if "graus" in (res.get("azimute") or {}) or (res.get("azimute") or {}).get("decidido") else "Fumaça →"
+    az_ = res.get("azimute") or {}
+    t = f"Fumaça → {texto_azimute(res)}" if "graus" in az_ or az_.get("decidido") or az_.get("candidatos") else "Fumaça →"
     t += f" | imagem: {abrev.get(im['horizontal']['lado'], '?')}, {abrev.get(im['vertical']['lado'], '?')}"
     if cam:
         pf = cam["profundidade"]["sentido"].split(" ")[0].replace("afastando-se", "afasta").replace("aproximando-se", "aproxima")

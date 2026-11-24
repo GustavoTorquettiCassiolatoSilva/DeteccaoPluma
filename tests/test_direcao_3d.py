@@ -106,6 +106,28 @@ def test_visada_aproximando_inconclusiva_sem_base():
     assert r["camera"]["profundidade"]["sentido"] == "inconclusivo"
 
 
+@pytest.mark.parametrize("nome", ["visada_afasta", "visada_aproxima"])
+def test_linha_de_visada_da_os_dois_candidatos(nome):
+    """Pluma curta e larga na imagem (vista de frente ou de costas): lado = "na linha de visada", azimute inconclusivo
+    com os dois candidatos (rumo da chaminé e o oposto), um deles a menos de 30° da verdade; sem alcance em metros."""
+    c, ex = CASOS[nome]
+    r = _estimar(c, ex)
+    assert r["geometria"]["alongamento_aparente"] < dr.ALONGAMENTO_MIN
+    assert r["camera"]["lateral"]["lado"] == "na linha de visada"
+    az = r["azimute"]
+    assert not az["decidido"] and len(az["candidatos"]) == 2
+    assert min(abs((a - c.vento_para + 180) % 360 - 180) for a in az["candidatos"]) < 30
+    assert r["alcance"]["m"] is None
+    assert "linha de visada" in dr.texto_curto(r)
+
+
+def test_casos_alongados_nao_viram_linha_de_visada():
+    for nome in DEVEM_DECIDIR - {"rumo_magnetico"}:
+        c, ex = CASOS[nome]
+        r = _estimar(c, ex)
+        assert r["geometria"]["alongamento_aparente"] > dr.ALONGAMENTO_MIN + 1, nome
+
+
 def test_rumo_magnetico_declinacao():
     """Rumo da bússola (magnético) + declinação WMM: o eixo verdadeiro sai certo e a direção acerta; tratar o rumo
     magnético como verdadeiro desloca o azimute da fumaça pela declinação inteira (~−21° em São Paulo)."""
