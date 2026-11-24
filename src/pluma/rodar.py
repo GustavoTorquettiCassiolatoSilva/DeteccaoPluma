@@ -228,7 +228,7 @@ def executar_notebook(efetiva, pasta, timeout_s=7200):
     root = paths.project_root()
     nb = Path(pasta) / "02_pipeline_executado.ipynb"
     shutil.copy(root / "notebooks" / "02_pipeline_video_pluma.ipynb", nb)
-    env = dict(os.environ, PLUMA_CONFIG=str(efetiva), YOLO_AUTOINSTALL="false")
+    env = dict(os.environ, PLUMA_CONFIG=str(Path(efetiva).resolve()), YOLO_AUTOINSTALL="false")   # absoluto: o notebook roda em notebooks/
     cmd = [sys.executable, "-m", "jupyter", "nbconvert", "--to", "notebook", "--execute", "--inplace", "--allow-errors",
            f"--ExecutePreprocessor.timeout={timeout_s}", str(nb)]
     subprocess.run(cmd, env=env, cwd=root, capture_output=True, text=True)
