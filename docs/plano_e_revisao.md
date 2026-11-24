@@ -38,6 +38,10 @@ atualize a seção "Estado" ao fim de cada etapa.
 - Tarefa 2 (teste do SAM 3) PARADA no passo (a): com 6,1 GB disponíveis e limite de 5,1 GB o processo morreu ao carregar;
   pico medido para só carregar = 6,9 GB (faltaram ~1,8 GB). Nada processado; pipeline inalterado (docs/RELATORIO_NOITE.md,
   "Teste do SAM 3").
+- Tarefa 2 RETOMADA pelo caminho do swap e FEITA (24/11, passos b–e): coube com MemoryMax ~5,7 GB + 4 GB de swap (pico
+  7,1–7,4 GB; 12–16 s/quadro). (i)/(iii)/(iv) piores que o atual (nuvens na união das instâncias); (ii) semente SAM 3 +
+  SAM 2 = atual em Moorburg e, em Joinville SEM cliques, IoU 0,51 → 0,79 (máscara ~58% maior). Recomendação e tabelas em
+  docs/RELATORIO_NOITE.md ("Teste do SAM 3"); vídeos em results/sam3_teste/. **SAM 3 NÃO adotado: aguarda decisão do usuário.**
 - Tarefa 3 FEITA (24/11): `relatorio.md` do `pluma.rodar` com (a) lista dos arquivos principais com caminho no topo,
   (b) tabela "o que não foi calculado e o que preencher" (motivo + campo da config; azimute em graus sempre com motivo),
   (c) pergunta 5 com a decisão corrigida da SR e o tamanho medido; `rodar.refazer_relatorio(pasta)` regenera o relatório de

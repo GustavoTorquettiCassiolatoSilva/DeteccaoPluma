@@ -310,23 +310,92 @@ Ver a tabela completa no arquivo. Resumo por seção (status ao fim da noite):
 - §4 Divisão: OK. §5 Pré-processamento/SR: OK. §6 Treino do YOLO: OK (não adotado). §7 Segmentação/atributos: OK.
   §8 Temporal: OK. §9 ERA5: OK. §10 Reprodutibilidade: OK.
 
-## Teste do SAM 3 (24/11/2026, manhã) — PARADO no passo (a): não coube
+## Teste do SAM 3 (24/11/2026) — SÓ TESTE; o pipeline padrão NÃO mudou
 
-Pedido do usuário: testar o SAM 3 SÓ como teste (sem mudar o pipeline), com memória limitada a (disponível − 1 GB) e
-`YOLO_AUTOINSTALL=false`; "se não couber, pare e diga quanto faltou".
+Pedido do usuário: SAM 3 só como teste, com `systemd-run -p MemoryMax=<disponível − 1 GB> -p MemorySwapMax=4G` e
+`YOLO_AUTOINSTALL=false`; parar se um quadro passar de 5 min. `sam3_texto` continua fora de todas as configs e do padrão.
 
-| Medida | Valor |
-|---|---|
-| RAM total / disponível antes do teste | 9,7 GB / **6,1 GB** (`free -h`, 08:00) |
-| Limite aplicado (disponível − 1 GB) | `MemoryMax=5100M`, sem swap |
-| Resultado com o limite | **processo morto (código 137) após 9 s, ainda carregando os pesos** — nenhum quadro processado |
-| Diagnóstico do pico (mesmo limite de RAM, swap permitido até 3 GB; só carregar) | carregou em 26 s; **pico 6,9 GB** (RAM 3,9 GB + swap 3,1 GB; o limite de RAM do systemd conta também o cache de leitura do arquivo de 3,4 GB) |
-| **Quanto faltou** | **~1,8 GB** (6,9 GB necessários − 5,1 GB de limite) só para carregar; a inferência precisaria de mais |
+### (a) Memória
+- 1ª tentativa (manhã, sem swap, `MemoryMax=5100M`): processo morto (137) ao carregar; pico só para carregar = 6,9 GB
+  (faltaram ~1,8 GB). Script: `experimentos/sam3_pico_memoria.py`.
+- **Caminho 2 (swap), aprovado pelo usuário:** disponível 6,6–7,0 GB → `MemoryMax=5700M` (6000M no passo d) + `MemorySwapMax=4G`.
+  **Coube.** Pico do processo (RAM + swap): **7,1 GB** (detector, etapa A; 4,8 GB RAM + 2,3 GB swap) e **7,4 GB** (modo vídeo).
+  Carga dos pesos ~1–3 min; **nenhum quadro passou de 5 min** (máximo: 61 s, 1º quadro do modo vídeo). A máquina continuou
+  utilizável (swap usado só pelo processo do teste).
 
-- Nada foi processado com o SAM 3; vídeos lado a lado, folhas de piores quadros e as execuções do `pluma.rodar` com SAM 3
-  (passos b–e) **não foram feitos**. O pipeline padrão não mudou e `sam3_texto` está fora de todas as configs.
-- Para o teste caber, seria preciso: ~**8 GB disponíveis** (limite de ~7 GB + 1 GB de folga), por exemplo fechando
-  aplicativos ou dando mais memória à máquina virtual; OU aceitar ~3 GB de swap no processo (mais lento, mas com a RAM
-  ainda limitada — foi o que o diagnóstico usou); OU carregar os pesos em meia precisão/`mmap` (exige mexer no carregamento
-  do ultralytics; não testado). A decisão é do usuário.
-- Script do diagnóstico: `experimentos/sam3_pico_memoria.py`.
+### Como foi feito (scripts em `experimentos/`, saídas em `results/sam3_teste/`)
+- `sam3_teste_a.py` (um processo, SAM 3 carregado uma vez): escolha do texto, (i), (iv), falsos positivos, sementes da (ii).
+- `sam3_teste_b.py` (outro processo, sem o SAM 3): propagação da semente do SAM 3 com o SAM 2 normal (mesmos trechos,
+  quadros e passo da execução-base), vídeo lado a lado e folha dos piores quadros.
+- `sam3_teste_c.py`: (iii) modo vídeo (`SAM3VideoSemanticPredictor`) num clipe só com os quadros analisados (H.264 crf 10).
+- `sam3_teste_configs.py`: configs TEMPORÁRIAS do passo (d) em `results/sam3_teste/tmp_*.yaml` (cópias com
+  `sementes: [sam3_texto, deteccao, cliques, opacidade]`); `sam3_teste_grade.py`: grades da (i)/(iv).
+- Execuções-base (pipeline atual): Moorburg `results/pluma-20261124T024150Z` (semente por detecção); Joinville
+  `results/pluma-20261124T110531Z` (`exemplo.yaml`, sementes por cliques nos quadros 0 e 378).
+- Referências: Moorburg = 12 PROPOSTAS (SAM 2, provisórias: favorecem o SAM 2); Joinville = 5 do usuário (cliques).
+  **Atenção:** em Joinville os quadros 0 e 378 são também os quadros-semente do pipeline atual (IoU = 1 por construção);
+  a comparação justa usa só os quadros **48, 96 e 420** ("indep." abaixo).
+
+### Escolha do texto (2 quadros com referência por vídeo; IoU médio)
+| Vídeo (quadros) | "smoke" | "plume" | "steam" | escolhido |
+|---|---|---|---|---|
+| Moorburg (330, 1680) | 0,653 | **0** (nada detectado) | **0,667** | steam |
+| Joinville (48, 420) | **0,811** | **0** (nada detectado) | 0,811 | smoke (empate) |
+
+### Resultados por variante
+| Variante | Vídeo | IoU médio (mín.) | IoU indep. (48/96/420) | Quadros c/ máscara | Tempo por quadro | Pico RAM+swap |
+|---|---|---|---|---|---|---|
+| pipeline atual (SAM 2 vídeo) | Moorburg (12 ref.) | 0,910 (0,812) | — | 100% | ~6 s (propagação) | ~3 GB |
+| (i) SAM 3 detector quadro a quadro | Moorburg (8 ref.) | 0,643 (0,594) | — | 100% | 12 s | 7,1 GB |
+| (ii) semente SAM 3 + SAM 2 | Moorburg (12 ref.) | 0,910 (0,814) | — | 100% | 6,3 s + 12 s da semente + carga | 7,1 GB (semente) / 3,1 GB (SAM 2) |
+| (iii) SAM 3 modo vídeo | Moorburg (12 ref.) | 0,675 (0,585) | — | 100% | 14 s (1º: 60 s) | 7,4 GB |
+| pipeline atual (cliques) | Joinville (5 ref.) | 0,884 | **0,806** | 100% | ~6 s | ~3 GB |
+| (i) SAM 3 detector | Joinville (5 ref.) | 0,778 (0,594) | 0,791 | 100% | 12 s | 7,1 GB |
+| (iv) (i) + SwinIR ×4 | Joinville (5 ref.) | 0,742 (0,600) | 0,729 | 100% | 12 s (+ SR) | 7,1 GB |
+| (ii) semente SAM 3 + SAM 2 | Joinville (5 ref.) | 0,788 (0,625) | **0,794** | 100% | 6,4 s + 12 s da semente + carga | 7,1 / 3,1 GB |
+| (iii) SAM 3 modo vídeo | Joinville (5 ref.) | 0,779 (0,620) | 0,788 | 100% | 16 s (1º: 61 s) | 7,4 GB |
+
+- **Falsos positivos em nuvens** (SAM 3 detector, 10 recortes de `data/negativos/`): Moorburg **3/5** (conf. 0,87, 0,47,
+  0,91; texto "steam"), Joinville 0/5 ("smoke"). Para comparar: workflow YOLO 9/18 nas nuvens de Moorburg (F4).
+- **Por que (i)/(iii) perdem em Moorburg:** o SAM 3 devolve várias instâncias de "steam" e a união inclui os cúmulos e
+  as nuvens do céu (grade `grade_i_Moorburg.png`). A pluma em si é bem contornada.
+- **(iv) SwinIR:** sem ganho; piora o quadro 420 (0,766 × 0,947): a ampliação faz o SAM 3 incluir céu.
+- **(ii) × atual:** Moorburg praticamente idêntico (IoU entre os dois métodos, mediana 0,98). Joinville: IoU indep.
+  0,794 × 0,806 (cliques); IoU entre os métodos 0,62 — a máscara da semente do SAM 3 é **mais larga** (inclui o céu
+  difuso à direita da pluma; `piores_Joinville.png`).
+- Folhas dos 8 piores quadros (consistência temporal = IoU com o quadro analisado anterior): nenhum quadro catastrófico
+  em nenhum método (pior ≥ 0,85; o quadro 372 de Joinville aparece por ser o 1º do trecho 1, comparado com o fim do
+  trecho 0: artefato da métrica).
+
+### (d) `pluma.rodar` em Joinville, com e sem o SAM 3 como semente (configs temporárias)
+| Execução | Sementes | IoU 5 ref. | IoU indep. | Área mediana (px, norm.) | Subida (px/s) tr. 0 / tr. 1 | Lateral (px/s) tr. 0 / tr. 1 | Lado esperado | Tempo |
+|---|---|---|---|---|---|---|---|---|
+| `exemplo.yaml` atual (`execucao-…T110501Z`) | cliques (0, 378) | 0,884* | **0,806** | 33 468 | 6,5 / 2,6 | 1,7 / −0,5 | inconclusivo | ~2 min (cache) |
+| `exemplo` + SAM 3 (`execucao-…T123419Z`) | sam3_texto (60, 396) | 0,785 | 0,793 | 52 793 | 3,4 / 2,6 | 1,8 / −0,2 | inconclusivo | 9 min |
+| `minimo_joinville_com_topo` atual (`execucao-…T124719Z`, = `T045853Z`) | opacidade (60, 402) | **0,513** | **0,564** | 39 653 | 6,2 / 1,7 | 1,9 / **−6,4** | inconclusivo | 2 min (cache) |
+| `minimo_joinville_com_topo` + SAM 3 (`execucao-…T124308Z`) | sam3_texto (60, 402) | **0,786** | **0,793** | 53 055 | 3,4 / 2,6 | 1,8 / −0,3 | inconclusivo | 4 min |
+
+\* inclui os quadros-semente (IoU = 1). A execução sem SAM 3 do mínimo foi refeita com o código atual e deu o mesmo
+resultado de `T045853Z`. Direção × vento: inconclusiva em todas (vento ERA5 0,9 m/s, dispersão 126°, na linha de visada).
+
+- **Sem cliques (vídeo novo), o SAM 3 como semente resolve o caso que hoje falha:** IoU 0,51 → 0,79 (indep. 0,56 → 0,79);
+  no trecho 1 a semente por opacidade pega a região errada (IoU 0,17–0,20) e dá velocidade lateral −6,4 px/s; com o
+  SAM 3, −0,3 px/s, igual aos cliques (−0,5).
+- **Mas a máscara do SAM 3 é ~58% maior** que a dos cliques (área mediana 52 793 × 33 468 px) e a **subida no trecho 0
+  cai à metade** (3,4 × 6,5 px/s): o céu difuso incluído na máscara entra na média do fluxo e dilui a velocidade. Isso
+  afetaria a área, a largura e o K.
+
+### Recomendação (a decisão é do usuário; nada foi adotado)
+1. **Não adotar** o SAM 3 como detector quadro a quadro (i), nem o modo vídeo (iii), nem com SwinIR (iv): IoU menor que o
+   pipeline atual nos dois vídeos, falsos positivos em nuvens (3/5 em Moorburg), 12–16 s por quadro e ~7 GB de RAM+swap.
+2. **(ii) semente** é a única variante que vale considerar, e **só como alternativa quando não há cliques e a detecção
+   falha**: posição sugerida `sementes: [deteccao, cliques, sam3_texto, opacidade]` (Moorburg continua com a detecção,
+   Joinville com os cliques; um vídeo novo sem cliques ganharia ~0,79 em vez de ~0,51). Custos: ~7 GB (exige swap nesta
+   máquina; a guarda de memória atual, que não conta o swap, pode recusar), ~1–3 min de carga, texto a escolher por vídeo
+   ("plume" não detecta nada) e máscara mais larga que a dos cliques (área e velocidade enviesadas). Se adotar: manter a
+   revisão da semente (`sementes.png`) e os cliques como forma de corrigir.
+3. Com cliques disponíveis, **manter os cliques** (melhor IoU independente, área mais justa).
+
+Arquivos: `etapa_a.csv/json`, `etapa_b.csv/json`, `etapa_c.json`, `grade_i_Moorburg.png`, `grade_i_Joinville.png`,
+`lado_a_lado_Moorburg.mp4`, `lado_a_lado_Joinville.mp4` (esquerda: atual, vermelho; direita: semente SAM 3, azul),
+`piores_Moorburg.png`, `piores_Joinville.png`, `tmp_*.yaml`, logs `etapa_*.log` — todos em `results/sam3_teste/`.
