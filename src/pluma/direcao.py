@@ -155,8 +155,9 @@ HFOV_SUPOSTO = (65.0, 15.0)  # campo de visão suposto (celular) quando falta: m
 FAIXA_DIST_SEM_DADO = (50.0, 2000.0)
 FRAC_LARGURA = 0.5         # incerteza do ponto distante = 0,5 × largura (σ perpendicular) da parte distante, em px
 FRAC_VALIDOS_MIN = 0.05     # sorteios sem solução = subidas que a imagem exclui (rejeição); < 5% válidos = inconsistência
-ALONGAMENTO_MIN = 3.0       # comprimento aparente da parte distante / largura dela abaixo disso: pluma vista de frente ou
-                            # de costas (na linha de visada). Teste C: linha de visada 2,1–2,3; demais casos >= 5,5.
+ALONGAMENTO_MIN = 4.5       # comprimento aparente da parte distante / largura dela abaixo disso: pluma vista de frente ou
+                            # de costas (na linha de visada). Teste C: linha de visada 2,1–2,3 (máscara verdadeira) e
+                            # 2,2–3,7 (máscara do SAM 2, ponta a ponta); demais casos >= 5,4; Moorburg real 9,5.
                             # Sem este critério o ponto "mais distante" vira a largura da pluma e o azimute sai puxado para
                             # a perpendicular com margem estreita demais (visada_afasta: 120° ± 40° com verdade 41°).
 

@@ -125,7 +125,7 @@ def test_casos_alongados_nao_viram_linha_de_visada():
     for nome in DEVEM_DECIDIR - {"rumo_magnetico"}:
         c, ex = CASOS[nome]
         r = _estimar(c, ex)
-        assert r["geometria"]["alongamento_aparente"] > dr.ALONGAMENTO_MIN + 1, nome
+        assert r["geometria"]["alongamento_aparente"] > dr.ALONGAMENTO_MIN + 0.5, nome
 
 
 def test_rumo_magnetico_declinacao():
