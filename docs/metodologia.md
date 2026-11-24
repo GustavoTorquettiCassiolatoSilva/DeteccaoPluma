@@ -46,7 +46,7 @@ Conferência: $u>0,v=0$ → sopra **para leste** (90°), vem de 270°. O ERA5 fo
 - **Lado esperado** pelo vento (ERA5 ou estação): "inconclusivo" se o vento é **calmo** (< 0,5 m/s, também para o ERA5) ou se o intervalo Δ ± 2σ (σ² = σ²_direção do vento + σ²_rumo da câmera) cruza 0° ou 180°, isto é, vento quase na linha de visada. Joinville com ERA5: Δ = −25° ± 2×128° → inconclusivo. Com o METAR SBJV às 11 UTC (de 220°, σ 15°): também inconclusivo.
 - **Comparação**: "compatível", "oposto" ou "inconclusivo" (se um dos dois lados é inconclusivo).
 - **Rumo da câmera por ressecção** (`ressecao_rumo`): eixo = rumo câmera→marco − atan((x − cx)/f), com Monte Carlo em pixel, HFOV e **posição da câmera**. Moorburg (1 marco, a torre 490 a 260 m): **150,6° ± 8,0°**; sem a incerteza da posição (±50 m) seriam ±1°, um número enganoso.
-- **Direção da pluma em graus a partir do vídeo** (`azimute_pluma`): os pixels da parte distante da pluma são projetados num plano horizontal na altura do topo da chaminé, com a câmera na origem e a fonte na distância e no rumo do seu pixel. O azimute é fonte → centroide projetado, com Monte Carlo em rumo, HFOV, inclinação (±2°) e altura (±30%).
+- **Direção da pluma em graus a partir do vídeo** (`azimute_pluma`, SUBSTITUÍDO em 24/11/2026 pela estimativa 3D da seção 2d, que não exige `topo_m` e trata a subida da pluma): os pixels da parte distante da pluma são projetados num plano horizontal na altura do topo da chaminé, com a câmera na origem e a fonte na distância e no rumo do seu pixel. O azimute é fonte → centroide projetado, com Monte Carlo em rumo, HFOV, inclinação (±2°) e altura (±30%).
   - **Hipótese:** pluma deitada (plano horizontal). Em pluma vertical ou indo na linha de visada a dispersão passa de 60° e o resultado sai "inconclusivo".
   - **Moorburg** (distância da chaminé NÃO medida, altura 137 m suposta): **~129–138° ± 10–14° se a chaminé está a 230–330 m; ~74–124° ± 18–33° se a 1 km**. A distância desconhecida domina; sem data não há vento para comparar.
   - **Joinville:** não calculado, porque falta a altura do topo da chaminé (`chamine.topo_m`) e a pluma sobe quase na vertical.
@@ -66,6 +66,69 @@ Conferência: $u>0,v=0$ → sopra **para leste** (90°), vem de 270°. O ERA5 fo
 ## 2c. Quando o modelo de difusão NÃO se aplica
 
 `diffusion.model_applicability`: o K do modelo de pluma esbelta só é calculado se U ≥ 1 m/s, |sen Δ| ≥ 0,26 e o eixo da pluma na imagem estiver a ≤ 30° da horizontal. Fora disso (vento fraco, pluma subindo pelo empuxo) o K não é calculado: um número sem sentido físico seria pior que nenhum. Ficam as medidas aparentes e as dimensões projetadas no plano da chaminé.
+
+## 2d. Direção da fumaça em 3D: (a) imagem, (b) câmera, (c) azimute, (d) alcance (24/11/2026; `pluma.direcao.estimar_direcao`)
+
+Saída sempre na forma **melhor estimativa ± margem** (ex.: "135° ± 12°, SE"). "Inconclusivo" só quando os dados não
+permitem decidir, com o motivo e o que fazer no próximo vídeo. Tudo vai para o `relatorio.md` (seção 5), para a faixa do
+vídeo de saída (uma linha) e para o mapa (seta a partir da chaminé, com o comprimento do alcance observado e um leque de ±1σ).
+
+**Convenções (conferidas pelo teste C com verdade conhecida):**
+- Azimutes em graus a partir do norte VERDADEIRO, sentido horário, "para onde vai". O rumo da bússola é magnético: $\theta_{verd}=\theta_{mag}+D$, D leste positivo. Se a declinação falta, o comando a calcula pelo WMM2025 com a posição da câmera.
+- Eixos do mundo: E (leste), N (norte), Z (para cima), câmera na origem. Câmera pinhole sem rolagem; imagem com x para a direita e y para baixo; $f=(W/2)/\tan(\mathrm{HFOV}/2)$.
+- Raio do pixel (x, y) para eixo α e inclinação p: $d = F + r_x R + u_y U_p$, com $r_x=(x-W/2)/f$, $u_y=(H/2-y)/f$, $F=(\sin\alpha\cos p,\cos\alpha\cos p,\sin p)$, $R=(\cos\alpha,-\sin\alpha,0)$ e $U_p=(-\sin\alpha\sin p,-\cos\alpha\sin p,\cos p)$.
+- ψ = direção da fumaça − rumo câmera→chaminé. ψ > 0 significa para a direita da visada; |ψ| < 90° significa afastando-se. "Direita na imagem" equivale a "direita da linha câmera→chaminé" (sen ψ > 0), sem depender da geometria.
+
+**Modelo:**
+1. **Topo da chaminé S fixo no mundo.** O rumo de S é o eixo mais a coluna do topo no quadro de referência. A distância horizontal D vem das coordenadas, de `distancia_camera_m` ou de `distancia_faixa_m` (log-uniforme); sem nenhuma delas, usa-se 50–2000 m só para os ângulos. A altura é $S_z = D\tan(\text{elevação do topo})$.
+2. **Inclinação da câmera** (método informado no relatório), em ordem de preferência:
+   - pela **base** da chaminé: a linha do chão sob ela fica a −`altura_solo_m` da câmera (±max(3 m, 3% D) de desnível). Topo e base juntos: a inclinação se cancela na altura da chaminé.
+   - por `chamine.topo_m`;
+   - por `camera.inclinacao_graus`;
+   - só sem nenhum desses, pela hipótese **0° ± 5°**.
+   A base é estimada sozinha (`fonte_auto.estimar_base`) quando aparece. Ela é aceita só se a cor da chaminé continua do topo até a linha do chão (≥ 60% das linhas), se a faixa acima dessa linha não parece chão e se 4 dos 6 quadros concordam. Chaminé escondida atrás de prédio (Joinville) é recusada: melhor sem base que com base errada.
+3. **Deriva e zoom.** Em cada quadro, o eixo e a inclinação são os que põem S no pixel registrado do topo, com f × zoom.
+4. **Ponto da pluma.** Usa-se a mediana dos 25% de pixels da máscara mais longe do topo na imagem. A incerteza desse ponto é 0,5 × a largura da parte distante, perpendicular à direção: uma pluma larga e curta tem direção mal definida.
+5. **Subida da pluma.** O ponto P = raio ∩ cone de subida $P_z-S_z=\tan\beta\,|P_{xy}-S_{xy}|$, com β uniforme em [`direcao.subida_min_graus`, `subida_max_graus`] = [0°, 30°]. Uma câmera só **não separa "subir" de "vir na direção da câmera"**: os dois fazem a fumaça subir na imagem, e a faixa de β vira incerteza.
+   - Sorteios sem solução (β incompatível com o raio observado) são descartados, como numa amostragem por rejeição.
+   - Se menos de 5% dos sorteios fecham, é **inconsistência** das entradas: por exemplo, fumaça abaixo do horizonte com o topo acima da câmera.
+   - Com duas soluções (o raio corta o cone na frente e atrás), uma é sorteada.
+6. **Monte Carlo** (4000 sorteios) em rumo, HFOV, distância, inclinação (ou base/topo_m), altura da câmera, β e quadro. O quadro é sorteado entre até 15 quadros com máscara espalhados pelos trechos: a variação do vento entre quadros entra na margem.
+
+**Decisões:**
+- **(a) Na imagem** (esquerda/direita, subindo/descendo): pelo fluxo óptico (Farnebäck e Lucas-Kanade precisam concordar, |v| > 2σ), conferido pela forma da máscara. Se o fluxo e a forma estão decididos e discordam, é inconclusivo, e o lado da visada e o azimute também ficam inconclusivos.
+- **(b) Em relação à câmera.** Lado: ≥ 95% dos sorteios de um lado. Se ≥ 90% têm |sen ψ| < sen 20°, a resposta é "na linha de visada". Profundidade: afastando/aproximando com ≥ 95%; "transversal à visada" se ≥ 90% têm |cos ψ| < sen 20°; senão inconclusivo, com o motivo "subir × vir na direção da câmera".
+- **(c) Azimute.** Média circular ± σ circular (1σ), IC95 e direção cardeal de 16 pontos (N, NNE, …, SSO, SO, OSO, O, ONO, NO, NNO). Inconclusivo se σ > 45°, se há conflito de lado, se falta o azimute da câmera, se a geometria é inconsistente ou se a pluma está na linha de visada (abaixo). O limite caiu de 60° para 45° no teste C: "140° ± 57°" com verdade 41° não ajuda ninguém.
+- **Pluma na linha de visada.** Se o comprimento aparente da parte distante (distância do topo, na imagem) é menor que 3× a largura dela (mediana dos quadros), a pluma está sendo vista de frente ou de costas. Nesse caso o "ponto mais distante" é a largura, não o eixo.
+  - (b) lado: "na linha de visada";
+  - (c) inconclusivo, com os dois candidatos (rumo da chaminé, se afastando, e o oposto, se vindo na direção da câmera, ± ~20°);
+  - (d) sem alcance.
+  No teste C o alongamento foi 2,1–2,3 nos casos de linha de visada e ≥ 5,5 nos demais. Sem esta regra, "visada_afasta" saía 120° ± 40° (IC95 46°–185°) com verdade 41°: confiante e errado.
+- **(d) Alcance.** Distância horizontal do topo até a parte mais distante visível (5% dos pixels mais longe na imagem): mediana e faixa de 16–84%. Em metros só com distância; com `distancia_faixa_m`, o relatório traz uma tabela por distância (5 valores log-espaçados), que mostra quanto o azimute depende dela.
+- **Verificação com o vento:** "compatível" se |azimute do vídeo − vento| ≤ 2·√(σ²_vídeo + σ²_vento); inconclusiva com vento calmo (< 0,5 m/s) ou azimute inconclusivo.
+
+**Limitações:**
+- A subida da pluma (β) é suposta. Se ela subir mais que 30° em média na parte distante, a direção sai desviada para "aproximando".
+- A projeção usa um ponto representativo por quadro, não a forma inteira.
+- **Viés para a perpendicular** (teste C): quando a profundidade é inconclusiva, a faixa de β favorece soluções transversais à visada. Plumas oblíquas afastando-se saem puxadas 20–40° para a perpendicular, mas ainda dentro de 2σ. O lado (b) não é afetado.
+- **Distância e azimute.** Com topo e base no quadro, a cena inteira escala com D, e o azimute não depende da distância (teste B: 106° de 230 a 1000 m). Só o alcance e a altura implícita escalam.
+- Chão plano entre a câmera e a chaminé: o desnível entra só como incerteza.
+- Câmera sem rolagem: um celular torto de alguns graus gira a imagem e é pouco relevante para o lado, mas não é corrigido.
+- A base estimada é a linha do chão sob a chaminé: se um dique ou um muro esconde o pé verdadeiro (Moorburg), a altura sai um pouco menor e a inclinação um pouco errada (até ~1–2°).
+
+**Conferência das entradas** (`pluma.conferir`, antes de rodar; uma mensagem só):
+- formatos da config;
+- vídeo legível;
+- lat/lon trocadas ou com o sinal errado (pela região do fuso);
+- câmera a mais de 50 km da chaminé;
+- fuso, data no futuro e período do ERA5;
+- rumo magnético × verdadeiro: com coordenadas, topo no quadro e campo de visão, o eixo dado precisa pôr a chaminé dentro do campo de visão; se só a outra referência põe, avisa "provável referência trocada";
+- pixels dentro do quadro;
+- HFOV e focal plausíveis;
+- trechos dentro da duração;
+- chaves e pesos (sem mostrar as chaves);
+- metadados declarados × vídeo real (resolução, orientação, fps);
+- tamanhos implícitos: altura da chaminé 5–350 m e diâmetro do topo 0,3–30 m pela largura em pixels × D/f.
 
 ## 3. Segmentação
 

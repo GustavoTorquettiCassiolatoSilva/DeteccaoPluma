@@ -39,6 +39,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). **Estado final da noite: 24/11/
 | Coordenadas da câmera/área, horário e referência temporal | config (`camera`, `chamine`, `metadados.data_hora_local`, `fuso`) | OK | — |
 | Horários em UTC mantendo o fuso original | `wind.local_to_utc`, registro guarda os dois | OK | — |
 | Precisão/incerteza da localização | `incerteza_posicao_m`, Monte Carlo (`geometry.position_monte_carlo`) | OK | — |
+| Conferir as entradas antes de rodar (formatos, lat/lon trocadas, fuso, rumo, vídeo ilegível, metadados × vídeo real, tamanhos implícitos) | `pluma.conferir` (mensagem única antes de rodar; seção "Conferência das entradas" no relatório) | OK | direção 24/11 |
 
 ## §4 Divisão dos dados
 
@@ -85,6 +86,9 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). **Estado final da noite: 24/11/
 | Δc em pixels | `atributos_aparentes.csv` (`dcx_px`, `dcy_px`, `desloc_px`) | OK | — |
 | Velocidade só com intervalo e calibração | `flow.movimento` (px/s e m/s com escala) | OK | — |
 | Distinguir (i) deslocamento aparente, (ii) vento, (iii) trajetória por modelo | `relatorio.md` (seções 3, 4 e 6 separadas e rotuladas medido/dado/modelo); mapa com 'estimativa de modelo' | OK | F9, F11 |
+| Para onde vai a fumaça: (a) na imagem, (b) em relação à câmera, (c) azimute verdadeiro ± σ e direção cardeal, (d) alcance em m | `direcao.estimar_direcao` (Monte Carlo 3D; metodologia §2d); `relatorio.md` seção 5, linha na faixa do vídeo de saída, seta + leque no mapa | OK | direção 24/11 |
+| "Inconclusivo" só com motivo e o que fazer no próximo vídeo | `direcao` (motivo + sugestão em cada parte); dicas no cabeçalho de `config/meu_video.yaml` | OK | direção 24/11 |
+| Validação com verdade conhecida | teste C: `tests/test_direcao_3d.py` (estimador, 10 cenas 3D) e `experimentos/direcao_teste_c.py` (vídeo → `pluma.rodar`); RELATORIO_NOITE "Validação da direção" | OK | direção 24/11 |
 
 ## §9 ERA5
 
@@ -97,6 +101,8 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). **Estado final da noite: 24/11/
 | Escala de grade ≠ microambiente | dispersão entre células; comparação com estações (E5) | OK | — |
 | Convenções, sinais e unidades conferidos | `wind.speed_direction` + assert no notebook | OK | — |
 | Perspectiva da câmera | Δ, \|sen Δ\| (`geometry.view_factor`) | OK | — |
+| Direção observada no vídeo × vento ERA5 (saída 6 do projeto) | `direcao.comparar_com_vento`: compatível se a diferença ≤ 2σ combinado; inconclusivo com vento calmo ou direção do vídeo inconclusiva | OK | direção 24/11 |
+| Rumo magnético × verdadeiro | declinação WMM automática no `pluma.rodar`; `conferir.rumo` avisa referência provavelmente trocada (chaminé fora do campo de visão) | OK | direção 24/11 |
 | Vento de superfície × nível da pluma | 10 m e 100 m, lei de potência | OK | — |
 | Compatibilidade ≠ causalidade | texto do notebook e metodologia | OK | — |
 
