@@ -154,7 +154,10 @@ SEN_TRANSVERSAL = 0.34      # |cos ψ| < sen 20°: "transversal à visada"; |sen
 HFOV_SUPOSTO = (65.0, 15.0)  # campo de visão suposto (celular) quando falta: média, σ
 FAIXA_DIST_SEM_DADO = (50.0, 2000.0)
 FRAC_LARGURA = 0.5         # incerteza do ponto distante = 0,5 × largura (σ perpendicular) da parte distante, em px
-FRAC_VALIDOS_MIN = 0.05     # sorteios sem solução = subidas que a imagem exclui (rejeição); < 5% válidos = inconsistência
+FRAC_VALIDOS_MIN = 0.05     # prior="subida": sorteios sem solução = subidas que a imagem exclui; < 5% válidos = inconsistência
+FRAC_VALIDOS_MIN_DIRECAO = 0.005  # prior="direcao": fração do círculo de direções compatível com a imagem e a subida; < 0,5%
+                            # (< ~2°) = nenhuma direção fecha = inconsistência (uma faixa estreita é informação, não erro)
+PSI_POR_SORTEIO = 6         # direções candidatas por sorteio (prior uniforme na direção, aceitas pela subida)
 ALONGAMENTO_MIN = 4.5       # comprimento aparente da parte distante / largura dela abaixo disso: pluma vista de frente ou
                             # de costas (na linha de visada). Teste C: linha de visada 2,1–2,3 (máscara verdadeira) e
                             # 2,2–3,7 (máscara do SAM 2, ponta a ponta); demais casos >= 5,4; Moorburg real 9,5.
@@ -235,6 +238,22 @@ def _cone(r, S, k, rng):
     return t, (o1 & o2)
 
 
+def _plano(r, S, phi):
+    """Interseção do raio t·r (t > 0) com o semiplano VERTICAL que sai de S na direção horizontal phi (rad, a partir do
+    norte). Devolve (t, s, β): s = distância horizontal de S ao ponto (> 0 = na direção phi) e β = elevação do ponto
+    visto de S (atan((z − S_z)/s)). Sem solução (raio paralelo ao plano): nan."""
+    aE, aN, rz = r
+    cE, cN, Sz = S
+    uE, uN = np.sin(phi), np.cos(phi)
+    det = uE * aN - aE * uN
+    with np.errstate(invalid="ignore", divide="ignore"):
+        t = (uE * cN - uN * cE) / det
+        s = (aE * cN - aN * cE) / det
+        bt = np.arctan2(t * rz - Sz, s)
+    bad = np.abs(det) < 1e-12
+    return np.where(bad, np.nan, t), np.where(bad, np.nan, s), np.where(bad, np.nan, bt)
+
+
 def pontos_da_mascara(mascara, fonte_xy, frac_distante=0.25, frac_alcance=0.05):
     """Pixel representativo da parte distante da pluma (mediana dos `frac_distante` mais longe do topo, na imagem) e o
     do alcance (mediana dos `frac_alcance` mais longe). None se a máscara tem < 30 pixels."""
@@ -299,7 +318,8 @@ def _imagem(pts, fluxo):
 def estimar_direcao(quadros, W, H, eixo_graus=None, sigma_eixo=5.0, hfov_graus=None, sigma_hfov=5.0, dist_m=None,
                     sigma_dist_rel=0.0, faixa_dist_m=None, topo_m=None, sigma_topo_m=None, base_xy=None, sigma_base_px=None,
                     ref_xy=None, inclinacao_graus=None, sigma_inclinacao=5.0, altura_camera_m=1.5, sigma_altura_camera_m=None,
-                    subida_graus=(0.0, 30.0), fluxo=None, n=4000, seed=0, fixar_dist=None):
+                    subida_graus=(0.0, 30.0), fluxo=None, n=4000, seed=0, fixar_dist=None, prior="subida",
+                    sensibilidade=True):
     """Direção da fumaça (a)–(d) com incertezas. Ver o bloco de comentários acima.
 
     quadros: lista de dict(mascara (bool HxW), fonte_xy (topo registrado no quadro), zoom (1 = quadro de referência)).
@@ -393,27 +413,58 @@ def estimar_direcao(quadros, W, H, eixo_graus=None, sigma_eixo=5.0, hfov_graus=N
     rx_, uy_ = (fx - W / 2) / f, (H / 2 - fy) / f
     azq = rumo_S - np.arctan2(rx_, np.cos(pq) - uy_ * np.sin(pq))
     b0, b1 = np.radians(subida_graus)
-    kb = np.tan(rng.uniform(b0, b1, n))
-    out = {}
     larg = np.array([pts[i]["largura_px"] for i in k])
+    raios = {}
     for nome in ("longe", "alcance"):
         xs = np.array([pts[i][nome][0] for i in k]); ys = np.array([pts[i][nome][1] for i in k])
         xs = xs + FRAC_LARGURA * larg * rng.standard_normal(n)
         ys = ys + FRAC_LARGURA * larg * rng.standard_normal(n)
-        r = _raio(xs, ys, W, H, f, azq, pq)
-        t, duas = _cone(r, S, kb, rng)
-        PE, PN = t * r[0], t * r[1]
-        out[nome] = dict(phi=np.degrees(np.arctan2(PE - S[0], PN - S[1])) % 360, s=np.hypot(PE - S[0], PN - S[1]), duas=duas)
-    phi, s_alc = out["longe"]["phi"], out["alcance"]["s"]
-    ok = np.isfinite(phi)       # sem solução: a subida sorteada é incompatível com o raio observado (descartado)
-    frac_ok = float(ok.mean())
-    psi = ((phi - np.degrees(rumo_S)) + 180) % 360 - 180          # ângulo relativo à linha câmera -> chaminé
+        raios[nome] = _raio(xs, ys, W, H, f, azq, pq)
+    duas = None
+    if prior == "direcao":
+        # PRIOR UNIFORME NA DIREÇÃO (padrão desde 24/11/2026, noite): nenhuma direção do vento é preferida a priori; a subida
+        # β só RESTRINGE (o ponto da pluma tem de ficar entre subida_min e subida_max acima do topo). Sortear β uniforme
+        # (forma antiga, prior="subida") equivale a um prior NÃO uniforme na direção, ∝ |dβ/dψ|, que quase zera as direções
+        # "afastando-se" (onde muitos ψ têm quase o mesmo β, perto da tangência do raio com o cone) e puxava os oblíquos
+        # 30–40° para a perpendicular (teste C).
+        m_ = PSI_POR_SORTEIO
+        psi_c = rng.uniform(-np.pi, np.pi, (m_, n))
+        phi_c = rumo_S[None, :] + psi_c
+        t, s_, bt = _plano(raios["longe"], S, phi_c)
+        val = (t > 0) & (s_ > 1e-6 * D) & (bt >= b0) & (bt <= b1)
+        ii, jj = np.nonzero(val)
+        frac_ok = float(val.mean())
+        ta, sa, _ = _plano(tuple(x[jj] for x in raios["alcance"]), tuple(np.broadcast_to(x, (n,))[jj] for x in S), phi_c[ii, jj])
+        phi = np.full(n * m_, np.nan)
+        phi[:jj.size] = np.degrees(phi_c[ii, jj]) % 360
+        s_alc = np.full(n * m_, np.nan)
+        s_alc[:jj.size] = np.where((ta > 0) & (sa > 0), sa, np.nan)
+        sel = jj                                          # sorteio de origem de cada solução (para D e rumo_S)
+        ok = np.isfinite(phi)
+        rumo_ok = np.degrees(rumo_S[sel])
+        phi, s_alc = phi[ok], s_alc[ok]
+    else:
+        kb = np.tan(rng.uniform(b0, b1, n))
+        out = {}
+        for nome in ("longe", "alcance"):
+            r = raios[nome]
+            t, duas_ = _cone(r, S, kb, rng)
+            PE, PN = t * r[0], t * r[1]
+            out[nome] = dict(phi=np.degrees(np.arctan2(PE - S[0], PN - S[1])) % 360, s=np.hypot(PE - S[0], PN - S[1]), duas=duas_)
+        phi, s_alc = out["longe"]["phi"], out["alcance"]["s"]
+        ok = np.isfinite(phi)       # sem solução: a subida sorteada é incompatível com o raio observado (descartado)
+        frac_ok = float(ok.mean())
+        rumo_ok = np.degrees(rumo_S[ok])
+        duas = round(float(out["longe"]["duas"][ok].mean()), 3) if ok.any() else None
+        phi, s_alc = phi[ok], s_alc[ok]
+    psi = ((phi - rumo_ok) + 180) % 360 - 180                     # ângulo relativo à linha câmera -> chaminé
     geo_ = dict(metodo_altura=metodo, distancia=fonte_D, frac_sorteios_validos=round(frac_ok, 3),
                 inclinacao_camera_graus=_resumo(np.degrees(p0)), altura_chamine_m=None if sem_escala else _resumo(altura_ch),
                 altura_chamine_rel_dist=_resumo(altura_ch / D), rumo_chamine_graus=None if sem_eixo else _circ(np.degrees(rumo_S))[0],
-                hfov_graus=float(hfov_graus), subida_graus=list(subida_graus), frac_duas_solucoes=round(float(out["longe"]["duas"][ok].mean()), 3) if ok.any() else None)
+                hfov_graus=float(hfov_graus), subida_graus=list(subida_graus), prior=prior,
+                frac_duas_solucoes=duas)
     res["geometria"] = geo_
-    if frac_ok < FRAC_VALIDOS_MIN:
+    if frac_ok < (FRAC_VALIDOS_MIN_DIRECAO if prior == "direcao" else FRAC_VALIDOS_MIN):
         motivo = (f"a geometria informada não fecha com a imagem: só {frac_ok:.1%} dos sorteios acham a pluma acima do topo com "
                   f"subida entre {subida_graus[0]:.0f}° e {subida_graus[1]:.0f}° (topo perto do horizonte, inclinação, campo de "
                   "visão ou distância incompatíveis)")
@@ -423,7 +474,6 @@ def estimar_direcao(quadros, W, H, eixo_graus=None, sigma_eixo=5.0, hfov_graus=N
                    azimute=dict(decidido=False, motivo=motivo, sugestao=sug), alcance=dict(m=None, motivo=motivo))
         avisos.append("INCONSISTÊNCIA: " + motivo)
         return res
-    phi, psi, s_alc = phi[ok], psi[ok], s_alc[ok]
     s_alc = s_alc[np.isfinite(s_alc)]
     # ---------- (b) em relação à câmera
     pd_ = float((np.sin(np.radians(psi)) > 0).mean())
@@ -439,7 +489,7 @@ def estimar_direcao(quadros, W, H, eixo_graus=None, sigma_eixo=5.0, hfov_graus=N
     na_visada = alonga < ALONGAMENTO_MIN
     if na_visada:
         lat.update(lado="na linha de visada", motivo=(f"pluma curta e larga na imagem (comprimento aparente {alonga:.1f}× a largura "
-                                                      f"< {ALONGAMENTO_MIN:.0f}): vista de frente ou de costas"))
+                                                      f"< {ALONGAMENTO_MIN:.1f}): vista de frente ou de costas"))
     elif plv >= 0.9:
         lat.update(lado="na linha de visada", motivo=f"{plv:.0%} dos sorteios com |ψ| < 20° ou > 160°")
     elif pd_ >= PROB_DECIDE:
@@ -488,6 +538,8 @@ def estimar_direcao(quadros, W, H, eixo_graus=None, sigma_eixo=5.0, hfov_graus=N
                           f"afastando-se) ou {(r0 + 180) % 360:.0f}° ({cardeal(r0 + 180)}, vindo na direção da câmera), ± ~20°; "
                           "uma câmera só não separa os dois"),
                   sugestao=f"{DICAS['lado']} (outra posição de câmera, a ~90° desta)")
+        for k_ in ("graus", "sigma", "ic95", "cardeal"):
+            az.pop(k_, None)
     elif conflito:
         az.update(decidido=False, motivo="lado da fumaça em conflito: " + conflito, sugestao=f"{DICAS['fixa']}; {DICAS['longo']}")
     elif s > SIGMA_AZ_MAX:
@@ -499,6 +551,22 @@ def estimar_direcao(quadros, W, H, eixo_graus=None, sigma_eixo=5.0, hfov_graus=N
     else:
         az.update(decidido=True, motivo="definido")
     res["azimute"] = az
+    # sensibilidade à hipótese sobre a subida (item 4, 24/11/2026): a subida β não é observável com uma câmera só, e a
+    # forma de sorteá-la decide para onde vai o erro. Padrão "subida" (β uniforme): oblíquos AFASTANDO-SE puxados para a
+    # perpendicular; "direcao" (direção uniforme, β só restringe): oblíquos APROXIMANDO-SE puxados para a linha de visada.
+    # O relatório mostra os dois; diferença grande = resposta dominada pela hipótese, não pelos dados.
+    if sensibilidade and az.get("graus") is not None and not sem_eixo:
+        alt = estimar_direcao(quadros, W, H, eixo_graus=eixo_graus, sigma_eixo=sigma_eixo, hfov_graus=hfov_graus, sigma_hfov=sigma_hfov,
+                              dist_m=dist_m, sigma_dist_rel=sigma_dist_rel, faixa_dist_m=faixa_dist_m, topo_m=topo_m, sigma_topo_m=sigma_topo_m,
+                              base_xy=base_xy, sigma_base_px=sigma_base_px, ref_xy=ref_xy, inclinacao_graus=inclinacao_graus,
+                              sigma_inclinacao=sigma_inclinacao, altura_camera_m=altura_camera_m, sigma_altura_camera_m=sigma_altura_camera_m,
+                              subida_graus=subida_graus, fluxo=fluxo, n=min(n, 2000), seed=seed + 1, fixar_dist=fixar_dist,
+                              prior="subida" if prior == "direcao" else "direcao", sensibilidade=False)
+        a2 = alt.get("azimute") or {}
+        if a2.get("graus") is not None:
+            dif = (a2["graus"] - az["graus"] + 180) % 360 - 180
+            az["outra_hipotese"] = dict(prior=alt["geometria"].get("prior"), graus=a2["graus"], sigma=a2["sigma"], cardeal=a2.get("cardeal"),
+                                        diferenca_graus=round(dif, 1))
     # ---------- (d) alcance
     if na_visada:
         res["alcance"] = dict(m=None, motivo="pluma na linha de visada: o comprimento fica escondido pela perspectiva (não se mede)")
@@ -607,8 +675,11 @@ def linhas_texto(res):
                f"(IC95 {cam['ic95_graus'][0]:+.0f}° a {cam['ic95_graus'][1]:+.0f}°; ψ > 0 = para a direita, |ψ| < 90° = afastando-se).") if "angulo_relativo_graus" in cam else ""
         L.append(f"(b) Em relação à câmera: lado da visada {_fmt_lado(cam.get('lateral'))}; profundidade {_fmt_lado(cam.get('profundidade'))}.{ang}")
     if az.get("decidido"):
+        oh = az.get("outra_hipotese")
         L.append(f"(c) Azimute (norte verdadeiro): **{az['graus']:.0f}° ± {az['sigma']:.0f}°, {az['cardeal']}** (IC95 {az['ic95'][0]:.0f}°–{az['ic95'][1]:.0f}°; "
-                 f"± = 1σ circular).")
+                 f"± = 1σ circular)." + (f" Sensibilidade à hipótese sobre a subida: com direção a priori uniforme sai {oh['graus']:.0f}° ± "
+                                         f"{oh['sigma']:.0f}° ({oh['diferenca_graus']:+.0f}°)" + ("; diferença maior que 1σ: a resposta depende da "
+                                         "hipótese, não só dos dados" if abs(oh['diferenca_graus']) > az['sigma'] else "") + "." if oh else ""))
     else:
         mel = f" Melhor palpite: {az['graus']:.0f}° ± {az['sigma']:.0f}° ({az['cardeal']}), sem valor de decisão." if az.get("graus") is not None else ""
         L.append(f"(c) Azimute: **inconclusivo** — {az.get('motivo', '—')}.{mel}" + (f" Próximo vídeo: {az['sugestao']}." if az.get("sugestao") else ""))
