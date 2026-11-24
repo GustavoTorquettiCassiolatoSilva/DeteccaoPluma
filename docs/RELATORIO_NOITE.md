@@ -12,6 +12,7 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 | F2 Referências e negativos | feita: 12 referências PROPOSTAS de Moorburg (SAM 2 com caixa + cliques automáticos a partir da máscara de contraste) + folha de revisão; 34 negativos (13 nuvem, 10 céu, 11 estrutura; Moorburg 18, Joinville 16); comando de recálculo | (ver git log) | 00:10 → 00:55 |
 | F3 Super-resolução antes da detecção | feita: SwinIR e Real-ESRGAN (pesos oficiais, `weights_only`), protocolo §5 em Moorburg; SR não muda a segmentação com pluma grande, ajuda (robustez) com pluma pequena; Real-ESRGAN rejeitado (inventa detalhe); `superres: auto` (SwinIR se lado menor < 64 px), `DetectorComSR`, notebook 03 sem placeholder | (ver git log) | 00:55 → 00:30 (o relógio da máquina marca 00:30; minhas estimativas de hora antes estavam adiantadas) |
 | F4 Detectores e segmentadores | feita: workflow YOLO do usuário, `chimney-pgkuy/1`, `smoke-detection-cp8ei/2` (+ SAM 2 na caixa), com e sem SwinIR, falsos positivos em 52 negativos; SAM 3 inviável (morto ao carregar com 3 GB) | (ver git log) | 00:32 → 00:50 |
+| F5 Beer-Lambert | feita: diagnóstico automático (vale em Joinville, não em Moorburg: vapor branco), conservação OK para bicúbico e SwinIR (0,996–1,002), semente por opacidade IoU 0,61 após o SAM 2 (limiar escolhido no teste: otimista) | (ver git log) | 00:50 → 01:00 |
 
 ## 3. Resultados (preenchido ao longo da noite)
 
@@ -78,6 +79,13 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
   grande). O que funciona em Joinville é a propagação do SAM 2 a partir de uma boa semente → semente automática sem
   cliques é a peça que falta (F5: opacidade).
 - Tempo por quadro na API: ~0,7–1,3 s (detector); SAM 2 na caixa ~5–10 s (CPU).
+
+### Beer-Lambert (F5; results/opacidade-20261124T035111Z; metodologia §10b)
+- Diagnóstico: Joinville 6% da pluma mais clara que o céu → **vale**; Moorburg 74% → **não vale** (vapor branco).
+- Conservação Σ τ × área (Joinville, 3 quadros): bicúbico 0,996–1,002; **SwinIR 0,996–1,002 → passa** (não inventa opacidade).
+- Semente automática por opacidade (Joinville, 5 quadros): τ ≥ 0,25 → IoU 0,58 (sozinha), **0,61** (refinada pelo SAM 2);
+  0,84 no 2º trecho. Melhor que os detectores (≤ 0,33), pior que os cliques. Limiar escolhido entre 0,10/0,15/0,25 no
+  próprio Joinville → **otimista** (não há outro vídeo de fumaça escura para escolher).
 
 ## 5. Decisões tomadas sozinho (com motivo)
 

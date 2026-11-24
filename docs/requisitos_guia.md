@@ -56,7 +56,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 | SR: original e ampliada vinculadas | `results/superres-*/recortes/` (.png + .json com quadro, região, fator, pesos); `DetectorComSR.ultimo` | OK | F3 |
 | Comparar com e sem SR nas mesmas imagens | `experimentos/f3_superres.py` (original, BR nativa, bicúbico, SwinIR, Real-ESRGAN nos mesmos quadros) | OK | F3 |
 | Avaliar detecção e segmentação em teste independente | Joinville com SwinIR (F4): sem ganho (pluma já grande) | OK | F4 |
-| Inspecionar bordas/detalhes artificiais | razão de alta frequência, mapas de diferença (`comparacao_sr.png`); Real-ESRGAN rejeitado (1,36) | OK (conservação de τ na F5) | F3, F5 |
+| Inspecionar bordas/detalhes artificiais | razão de alta frequência, mapas de diferença (`comparacao_sr.png`); Real-ESRGAN rejeitado (1,36); conservação de τ: SwinIR 0,996–1,002 (F5) | OK | F3, F5 |
 
 ## §6 Treinamento do YOLO
 

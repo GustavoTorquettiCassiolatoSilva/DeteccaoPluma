@@ -225,6 +225,22 @@ Pode criar bordas e textura falsas. Avaliação (notebook 03): mesmos quadros em
 - **Falsos positivos em nuvens** (10 recortes de cúmulos de Moorburg, 192 px): o YOLO atual acha "pluma" em 5/10 no original e em 3–4/10 após degradar e ampliar. A SR não piora; o problema é do detector (ver F4).
 - **Regra adotada (`superres`):** `modo: auto` aplica o **SwinIR só quando o lado menor da pluma (1ª detecção) < 64 px**. O limiar fica entre o regime em que a SR ajudou (23–35 px) e aquele em que não mudou nada (≥ 110 px); a fronteira exata não foi medida. `sempre` e `nunca` forçam. A SR entra **antes da detecção** como `superres.DetectorComSR`: acha a região num bicúbico barato, aplica a SR só ali, detecta e segmenta na imagem ampliada e devolve caixa e máscara na resolução original. Assim a semente e o modo quadro usam a SR; a propagação do SAM 2 em vídeo segue no original, porque SR quadro a quadro na CPU custaria ~30–40 s por quadro.
 
+## 10b. Opacidade por Beer-Lambert (E5c; F5 da noite, `pluma.opacidade`, `experimentos/f5_beer_lambert.py`)
+
+- $\tau=-\ln T$, com $T=I/I_{céu}$ em luminância **linear** (gama sRGB desfeito). O céu atrás da pluma é uma superfície quadrática ajustada a um anel em volta da máscara, com pesos de Tukey que tiram prédios e árvores do anel. Para a semente automática, sem máscara prévia, o céu é o envelope superior local (dilatação numa janela de 35% da largura, depois suavizada).
+- **Validade:** Beer-Lambert por transmitância só vale para pluma que escurece o céu. Se mais da metade da pluma é **mais clara** que o céu (vapor branco, espalhamento), o código diz que não vale e reporta só o contraste. Joinville: 6% mais clara, **vale**. Moorburg: 74% mais clara, **não vale**.
+- **Conservação** (Joinville, quadros 48/96/420, máscara do usuário): a razão $\sum\tau\,A_{px}$ contra o original fica em 0,996–1,002 no bicúbico ×4 e em 0,996–1,002 no **SwinIR ×4**. O SwinIR passa (tolerância de 5%): não inventa nem apaga opacidade.
+- **Semente automática pela opacidade** (τ ≥ limiar, ligada ao topo da chaminé, abaixo do topo excluído), IoU contra a referência do usuário, 5 quadros:
+
+  | Limiar de τ | Semente sozinha | Refinada pelo SAM 2 (caixa + cliques) |
+  |---|---|---|
+  | 0,10 | 0,37 | 0,30 |
+  | 0,15 | 0,42 | 0,40 |
+  | **0,25** | **0,58** | **0,61** |
+
+  No 2º trecho (zoom 1,72) chega a 0,84; no 1º, 0,24–0,62. É melhor que qualquer detector em Joinville (≤ 0,33) e pior que os cliques. **Viés:** o limiar foi escolhido entre três valores no próprio Joinville, o único vídeo de fumaça escura (em Moorburg a opacidade não vale), então o número está otimista.
+- **Limitações:** gama e exposição automática da câmera, compressão do vídeo, céu não uniforme (nuvens atrás da pluma), espalhamento e luz do sol na face da pluma, plumas brancas.
+
 ## 11. Impacto de cada variável
 
 | Variável | Efeito | Cuidado |
