@@ -1,0 +1,64 @@
+# TESTE A da direção (pedido do usuário, 24/11/2026): VÍDEO de Moorburg + GEOMETRIA de Joinville, SEM data/hora.
+# De Joinville (config/exemplo.yaml): coordenadas da câmera e da chaminé, rumo (rumo_chamine), focal e a DESCRIÇÃO do
+# vídeo (metadados), sem a data/hora (sem ERA5). Do vídeo de Moorburg (o que é medido no próprio quadro): trechos,
+# topo da chaminé no quadro, cliques e passo do SAM 2 (config/teste_moorburg.yaml).
+# Resultado CORRETO esperado: roda do início ao fim, produz (a)–(d) e o mapa, e o relatório AVISA que as entradas não
+# fecham com o vídeo (a descrição diz 480x848 vertical 30 fps; o arquivo é 1920x1080 horizontal ~29,92 fps).
+modo: video
+
+video:
+  arquivo: data/moorburg_2017_commons.webm
+  fps_analise: 1
+  trechos:
+    - {t0_s: 0.0, t1_s: 90.7}
+  regiao_fixa_y0_frac: 0.4
+
+metadados:                      # descrição de JOINVILLE (exemplo.yaml), sem data/hora
+  fonte: "NSC Total (YouTube https://www.youtube.com/watch?v=YtEJyJgVzCc, publicado em 25/11/2025); autor da gravação não identificado"
+  local: "URE Joinville Ambiental, Parque de Educação Ambiental Bororós (aterro sanitário), Rua dos Bororós, 890, Zona Industrial Norte, Joinville-SC"
+  camera: "celular (modelo desconhecido), vertical 480x848, 30 fps, 14,1 s; câmera na mão com zoom e panorâmica"
+  resolucao_fps: "480x848, 30 fps (versão do YouTube, recomprimida)"
+  condicoes_de_captura: "céu nublado cinza; fumaça cinza-escura com bordas de baixo contraste; câmera no pé da estrada de cascalho olhando para cima"
+  data_hora_local: null         # SEM data/hora (pedido): sem ERA5
+  fuso: America/Sao_Paulo
+  incerteza_horario_s: null
+  hipoteses:
+    - "TESTE A: vídeo de Moorburg com a geometria de Joinville. As entradas NÃO correspondem ao vídeo de propósito."
+
+camera:                         # Joinville (exemplo.yaml)
+  lat: -26.2439
+  lon: -48.8972
+  incerteza_posicao_m: 25
+  azimute_graus: rumo_chamine
+  hfov_graus: null
+  focal_equiv_mm: 26
+
+chamine:                        # Joinville (exemplo.yaml); topo no quadro = o do vídeo de Moorburg
+  lat: -26.2434
+  lon: -48.8969
+  incerteza_posicao_m: 20
+  topo_xy_px: [1477, 320]       # medido no quadro 0 do vídeo de Moorburg
+  altura_m: null
+  altura_px: null
+  topo_m: null
+
+vento:
+  fonte: era5                   # como em Joinville, mas sem data/hora: o ERA5 não é calculado
+
+deteccao:
+  detector: roboflow
+  roboflow_url: https://serverless.roboflow.com/gustavo-cassiolato-unifesp-br/workflows/smoke-plume-from-chimney-vsmoke-plume-from-chimney-tu9hz-2-yolo26s-t1-logic
+
+segmentacao:                    # como em config/teste_moorburg.yaml (mesmo vídeo)
+  segmentador: sam2
+  pesos_sam: sam2.1_b.pt
+  prompt: interior
+  pos_processamento: largest
+  modo: video
+  passo_video: 30
+  sementes: [deteccao, cliques, opacidade]
+  sementes_dir: data/sementes/moorburg_2017_commons
+
+analise:
+  incerteza_rel_escala: 0.30
+  referencia_dir: data/referencia/moorburg
