@@ -11,6 +11,7 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 | F1 Moorburg configurado | feita: fonte = chaminé (vapor branco), rumo 150,7° ± 4° por marco, `config/teste_moorburg.yaml`, vídeo inteiro estável, linha de base (pipeline atual, sem SR): semente automática por detecção aceita, máscara em 91/91 quadros, IoU com o anterior 0,93; parte B falha sem vento (resolver na F9) | (ver git log) | 23:50 → 00:10 |
 | F2 Referências e negativos | feita: 12 referências PROPOSTAS de Moorburg (SAM 2 com caixa + cliques automáticos a partir da máscara de contraste) + folha de revisão; 34 negativos (13 nuvem, 10 céu, 11 estrutura; Moorburg 18, Joinville 16); comando de recálculo | (ver git log) | 00:10 → 00:55 |
 | F3 Super-resolução antes da detecção | feita: SwinIR e Real-ESRGAN (pesos oficiais, `weights_only`), protocolo §5 em Moorburg; SR não muda a segmentação com pluma grande, ajuda (robustez) com pluma pequena; Real-ESRGAN rejeitado (inventa detalhe); `superres: auto` (SwinIR se lado menor < 64 px), `DetectorComSR`, notebook 03 sem placeholder | (ver git log) | 00:55 → 00:30 (o relógio da máquina marca 00:30; minhas estimativas de hora antes estavam adiantadas) |
+| F4 Detectores e segmentadores | feita: workflow YOLO do usuário, `chimney-pgkuy/1`, `smoke-detection-cp8ei/2` (+ SAM 2 na caixa), com e sem SwinIR, falsos positivos em 52 negativos; SAM 3 inviável (morto ao carregar com 3 GB) | (ver git log) | 00:32 → 00:50 |
 
 ## 3. Resultados (preenchido ao longo da noite)
 
@@ -62,6 +63,22 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
   detalhe falso e não deve ser usado para medir.
 - Falsos positivos do YOLO atual em 10 recortes de cúmulos: 5/10 no original; 3–4/10 após degradar e ampliar.
 
+### Detectores (F4; results/detectores-20261124T033202Z)
+| Detector (+ SAM 2 na caixa) | Moorburg (desenv., 12) | Joinville (teste, 5) | Joinville + SwinIR (3) | Falsos pos.: nuvens Moorburg / Joinville; céu; estrutura |
+|---|---|---|---|---|
+| workflow YOLO (usuário) | **0,935** (detecta 100%) | 0,142 (40%) | 0,240 (67%) | 9/18 · 2/13; 0/10; 2/11 |
+| smoke-detection-cp8ei/2 (Universe) | 0,657 (100%) | 0,326 (80%) | 0,212 (100%) | **13/18 · 1/13; 4/10; 5/11** |
+| chimney-pgkuy/1 (Universe) | 0,559 (67%) | 0 (0%) | 0 (0%) | 0/18 · 0/13; 0/10; 1/11 |
+| SAM 3 texto "smoke" | **inviável**: processo morto pelo limite de 3 GB ao carregar os pesos (3,4 GB); 7 GB de RAM no total, ~4 GB livres com os apps abertos | — | — | — |
+| *pipeline atual: SAM 2 em vídeo + semente* | *0,910 (ref. provisória)* | *0,806 (cliques do usuário)* | — | — |
+
+- **Pergunta 1 do guia (diferentes condições):** o workflow YOLO acerta vapor branco contra céu azul (Moorburg) e falha
+  com fumaça cinza contra céu cinza (Joinville); confunde cúmulos com pluma (9/18 recortes). Os modelos públicos não são
+  melhores: um acha fumaça em quase tudo (falsos positivos), o outro quase nunca. A SR não resolve Joinville (pluma já
+  grande). O que funciona em Joinville é a propagação do SAM 2 a partir de uma boa semente → semente automática sem
+  cliques é a peça que falta (F5: opacidade).
+- Tempo por quadro na API: ~0,7–1,3 s (detector); SAM 2 na caixa ~5–10 s (CPU).
+
 ## 5. Decisões tomadas sozinho (com motivo)
 
 1. **Recursos menores que o previsto na tarefa.** A máquina tem **7 GB de RAM** (não 13), com ~2 GB livres: o resto está
@@ -84,6 +101,18 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
    o quadro. Rumo da câmera refinado por marco (torre de transmissão 50Hertz nº 490 do OSM, a 260 m no rumo 157,0°):
    **150,7° ± 4°** (HFOV suposto 63°, confirmado pela altura aparente da torre). Chaminé: rumo ≈ 169° ± 4°, distância só
    estimada (~330 m se a altura visível for ~137 m) → `chamine.lat/lon = null`, medidas de Moorburg em pixels.
+
+5. **Modelos públicos do Roboflow Universe** (o usuário tinha pedido para escolher junto; a tarefa noturna aprovada
+   manda testar 2–3): escolhidos os dois com modelo hospedado, id verificável e classe de fumaça: `chimney-pgkuy/1`
+   (fumaça de chaminé; mAP@50 87,8%, P 85,1%, R 81,0% publicados) e `smoke-detection-cp8ei/2` (só fumaça; mAP@50 98,3%,
+   P 98,5%, R 96,9%; CC BY 4.0). Métricas dos autores, na validação deles: não comparáveis entre si. Um 3º candidato
+   (`chimely/my-first-project-f2zhs`) não tem modelo acessível (404). Integrados como `detector: roboflow_modelo`.
+6. **SAM 3**: registrado como inviável com números (ver Resultados). Não aumentei o limite de memória porque os ~4 GB
+   livres incluem cache e o resto da máquina (seus aplicativos) ficaria sem memória.
+7. **O ultralytics instalou pacotes sozinho** na 1ª carga do SAM 3 (auto-update): `timm`, `huggingface_hub` 2.4.0,
+   `hf-xet`, `httpx2`, `httpcore2`, `truststore`. Conferi a cadeia (timm → huggingface_hub → httpx2/hf-xet; metadados
+   apontam para os repositórios oficiais huggingface e pydantic/httpx2): registrados no `requirements.txt`. Depois disso
+   rodei tudo com `YOLO_AUTOINSTALL=false` (desliga a auto-instalação).
 
 ## 6. Problemas
 

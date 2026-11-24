@@ -17,3 +17,5 @@ cdsapi
 ipympl
 ipywidgets
 spandrel==0.4.2              # super-resolução (SwinIR, Real-ESRGAN) carregando pesos com weights_only
+timm==1.0.31                 # instalado AUTOMATICAMENTE pelo ultralytics na 1ª carga do SAM 3 (24/11/2026), com
+huggingface_hub==2.4.0       #   suas dependências hf-xet 1.8.0, httpx2 2.16.2, httpcore2 2.16.2 e truststore 0.10.5

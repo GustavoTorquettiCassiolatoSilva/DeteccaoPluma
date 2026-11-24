@@ -9,7 +9,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 
 | Exigência | Onde | Status | Fase |
 |---|---|---|---|
-| Detectar a região ocupada pela pluma | `segmentation` (YOLO Roboflow, fundo), `metodos_seg.Sam3TextDetector`, sementes (`sementes`) | PARCIAL: YOLO falha em Joinville (7/30); comparação de detectores pendente | F4 |
+| Detectar a região ocupada pela pluma | workflow YOLO + 2 modelos públicos (`roboflow_modelo`) comparados (F4); SAM 3 inviável (memória) | PARCIAL: bom em Moorburg (0,935), todos falham em Joinville (≤ 0,33) → semente por opacidade (F5) | F4, F5 |
 | Segmentar a forma e estimar atributos (área, largura, altura, orientação, centroide) | SAM 2 vídeo (`metodos_seg.process_segments_sam2video`), `plume_metrics.apparent_attributes`, notebook 02 parte A | OK | — |
 | Acompanhar posição e forma no tempo | `tracking.consecutive_table`, `plumas` (IDs), `flow.movimento` (E4) | OK | — |
 | Associar a coordenadas, horários e meteorologia | `geometry`, `wind`, `era5`, `observado`, config | OK (Joinville); Moorburg sem data | F1 |
@@ -21,7 +21,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 
 | Pergunta | Onde | Status | Fase |
 |---|---|---|---|
-| 1. Detector em diferentes iluminação, distância, contraste e fundo | notebook 05 (Joinville) | PARCIAL: um cenário | F4 (Moorburg dev × Joinville teste) |
+| 1. Detector em diferentes iluminação, distância, contraste e fundo | F4 (`experimentos/f4_detectores.py`, notebook 05, relatório): vapor branco/céu azul (Moorburg) × fumaça cinza/céu cinza (Joinville) + 52 negativos | OK (respondida: depende muito do contraste; confunde cúmulos) | F4 |
 | 2. Segmentação consistente com a forma visível | IoU contra referências: Joinville 0,806 (cliques do usuário); Moorburg 0,910 (12 propostas, provisório) | PARCIAL: referências de Moorburg a revisar | F2, F4 |
 | 3. Variação de área, orientação e centroide entre quadros consecutivos | notebook 02 parte A (`atributos_aparentes.csv`, IoU com o anterior) | OK | — |
 | 4. Direção observada compatível com o vento | notebook 02 B/B2 | PARCIAL: inconclusivo em Joinville; falta direção em graus | F7 |
@@ -55,7 +55,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 | Manter cópia dos dados originais | `data/` intocado; cache derivado em `results/` | OK | — |
 | SR: original e ampliada vinculadas | `results/superres-*/recortes/` (.png + .json com quadro, região, fator, pesos); `DetectorComSR.ultimo` | OK | F3 |
 | Comparar com e sem SR nas mesmas imagens | `experimentos/f3_superres.py` (original, BR nativa, bicúbico, SwinIR, Real-ESRGAN nos mesmos quadros) | OK | F3 |
-| Avaliar detecção e segmentação em teste independente | Joinville com SwinIR (F4) | PARCIAL | F4 |
+| Avaliar detecção e segmentação em teste independente | Joinville com SwinIR (F4): sem ganho (pluma já grande) | OK | F4 |
 | Inspecionar bordas/detalhes artificiais | razão de alta frequência, mapas de diferença (`comparacao_sr.png`); Real-ESRGAN rejeitado (1,36) | OK (conservação de τ na F5) | F3, F5 |
 
 ## §6 Treinamento do YOLO
