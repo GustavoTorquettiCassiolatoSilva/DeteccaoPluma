@@ -32,7 +32,7 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 | F9 Ponto de entrada único | feita: `python -m pluma.rodar <config>` + `notebooks/00_projeto_completo.ipynb`; config efetiva (trechos, fps, px escalados, topo estimado com conferência cruzada, SR auto), pipeline sem vento, relatório item por item, referências propostas, mapa; testes: DEMO ok, Moorburg mínimo ok do início ao fim, Joinville mínimo: topo INCERTO → para e explica; com só o topo informado: ver resultado | `b5a184c` | 01:31 → 02:05 |
 | F10 K por perfis de opacidade (extra) | feita: método validado em pluma gaussiana (erro < 10%); DEMO não serve de teste (opacidade saturada no sintético); Joinville: não aplicável (pluma com empuxo) | `b5a184c` | (junto com a F9) |
 | F11 Mapa folium (extra) | feita: HTML estático, satélite Esri, câmera/cone/fonte/anéis/vento/setor 'estimativa de modelo'/calmaria/células ERA5; gerado pelo `pluma.rodar` | `b5a184c` | (junto com a F9) |
-| F12 Documentação e relatório | feita: este relatório (10 seções), README (5 passos), metodologia, requisitos, plano | (ver git log) | 02:05 → |
+| F12 Documentação e relatório | feita: este relatório (10 seções), README (5 passos), metodologia, requisitos, plano | `4fbd6da` | 02:05 → 02:15 |
 
 ## 3. Resultados (preenchido ao longo da noite)
 
