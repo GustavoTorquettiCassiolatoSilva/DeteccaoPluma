@@ -68,7 +68,7 @@ def test_ordem_das_sementes_e_registro(tmp_path):
     det = Det(pluma())
     s = _escolher(tmp_path, sam3=None, detector=det)
     assert s["fonte"] == "deteccao" and det.n == 1
-    assert s["tentativas"][0]["motivo"] == "pesos do SAM 3 ausentes" and s["tentativas"][1]["aceita"]
+    assert s["tentativas"][0]["motivo"].startswith("SAM 3 indisponível") and s["tentativas"][1]["aceita"]
     (tmp_path / "f000006.json").write_text(json.dumps(dict(pontos=[[50, 80]], rotulos=[1])))
     s = _escolher(tmp_path, sam3=Det(ceu()), detector=Det(None), pasta_cliques=tmp_path, sam2_cliques=Sam2Cliques())
     assert s["fonte"] == "cliques" and s["quadro"] == 6 and s["cliques"]["pontos"] == [(50, 80)]
@@ -208,3 +208,25 @@ def test_criterios_de_validacao_vem_da_config(tmp_path):
     y.write_text("modo: demo\nsegmentacao:\n  semente_area_max: 1.5\n")
     with pytest.raises(cfgmod.ConfigError, match="semente_area_max"):
         cfgmod.carregar(y, root)
+
+
+def test_semente_por_opacidade_fumaca_escura_e_recusa_clara():
+    from pluma import sementes as sm
+    H, W = 120, 160
+    yy, xx = np.mgrid[:H, :W]
+
+    def quadro(escura=True):
+        f = np.full((H, W, 3), 200, np.uint8)
+        pl = ((xx - 80) ** 2 / 30 ** 2 + (yy - 50) ** 2 / 25 ** 2) < 1
+        pl |= (abs(xx - 80) < 4) & (yy >= 50) & (yy <= 80)
+        f[pl] = 60 if escura else 250
+        f[85:] = 90                                          # prédio embaixo da chaminé
+        return f, pl
+    f, pl = quadro()
+    r = sm.escolher_multi(0, [0], lambda q: f, lambda q: {"C1": (80.0, 80.0)}, ["C1"], ordem=("opacidade",), area_max=0.6)
+    m = r["sementes"]["C1"]["mascara"]
+    assert r["sementes"]["C1"]["fonte"] == "opacidade" and (m & pl).sum() / (m | pl).sum() > 0.8
+    fc, _ = quadro(escura=False)
+    with pytest.raises(sm.SementeAusente) as e:
+        sm.escolher_multi(0, [0], lambda q: fc, lambda q: {"C1": (80.0, 80.0)}, ["C1"], ordem=("opacidade",))
+    assert not e.value.tentativas[0]["aceita"]

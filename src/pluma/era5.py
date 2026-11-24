@@ -94,3 +94,54 @@ def fetch(lat, lon, when_utc, pasta, root, margem_s=0.0, cliente=None):
                                                          baixado_utc=datetime.now(timezone.utc).isoformat(timespec="seconds")),
                                                     indent=1, ensure_ascii=False))
     return dest
+
+
+def fetch_extra(lat, lon, when_utc, pasta, root, variaveis=("total_precipitation", "2m_dewpoint_temperature"), margem_s=0.0,
+                cliente=None):
+    """Pedido SEPARADO (cache próprio) para variáveis que não estão no pedido principal, ex.: precipitação total
+    ('tp', m acumulados na hora -> mm/h). Não muda o pedido principal (nem o cache dele)."""
+    pedido = build_request(lat, lon, when_utc, margem_s)
+    pedido["variable"] = sorted(variaveis)
+    dest = cache_path(pedido, pasta)
+    if dest.exists() and dest.stat().st_size > 0:
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if cliente is None:
+        import cdsapi
+
+        url, key = load_key(root)
+        cliente = cdsapi.Client(url=url, key=key, quiet=True, progress=False)
+    tmp = dest.with_suffix(".part")
+    cliente.retrieve(DATASET, pedido, str(tmp))
+    tmp.replace(dest)
+    dest.with_suffix(".json").write_text(json.dumps(dict(produto=DATASET, pedido=pedido, ponto=[lat, lon], instante_utc=when_utc.isoformat(),
+                                                         baixado_utc=datetime.now(timezone.utc).isoformat(timespec="seconds")),
+                                                    indent=1, ensure_ascii=False))
+    return dest
+
+
+def precipitacao_mm_h(arquivo, lat, lon, horas_utc):
+    """Precipitação total do ERA5 (mm na hora que termina em cada instante) no ponto, por interpolação bilinear."""
+    import numpy as np
+    import xarray as xr
+
+    import zipfile
+
+    arquivo = Path(arquivo)
+    if zipfile.is_zipfile(arquivo):   # o CDS devolve ZIP quando o pedido mistura variáveis instantâneas e acumuladas
+        acc = arquivo.with_name(arquivo.stem + "_accum.nc")
+        if not acc.exists():
+            with zipfile.ZipFile(arquivo) as z:
+                nome = next(n for n in z.namelist() if "accum" in n)
+                acc.write_bytes(z.read(nome))
+        arquivo = acc
+    ds = xr.open_dataset(arquivo)
+    t_n = next(n for n in ("valid_time", "time") if n in ds.coords)
+    lat_n = "latitude" if "latitude" in ds.coords else "lat"
+    lon_n = "longitude" if "longitude" in ds.coords else "lon"
+    ds = ds.sortby(lat_n)
+    out = {}
+    for h in horas_utc:
+        v = ds["tp"].sel({t_n: np.datetime64(h)}, method="nearest").interp({lat_n: lat, lon_n: lon})
+        out[h] = float(v) * 1000.0
+    return out

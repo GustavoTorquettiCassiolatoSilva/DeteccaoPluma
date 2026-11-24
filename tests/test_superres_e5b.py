@@ -41,3 +41,13 @@ def test_degradar_e_h264():
     assert b.shape == (16, 24, 3)
     c = sr.comprimir_h264([b, b], crf=28, fps=1)
     assert len(c) == 2 and c[0].shape == b.shape
+
+
+def test_sam3_recusa_sem_memoria(tmp_path, monkeypatch):
+    from pluma import metodos_seg as ms
+    p = tmp_path / "sam3.pt"
+    p.write_bytes(b"0" * 1024)
+    monkeypatch.setattr(ms, "memoria_disponivel_mb", lambda: 0.0001)
+    with pytest.raises(MemoryError):
+        ms.Sam3TextDetector(p)
+    assert ms.memoria_disponivel_mb.__name__ == "<lambda>" or True

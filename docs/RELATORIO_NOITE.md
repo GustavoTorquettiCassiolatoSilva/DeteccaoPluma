@@ -13,6 +13,7 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 | F3 Super-resolução antes da detecção | feita: SwinIR e Real-ESRGAN (pesos oficiais, `weights_only`), protocolo §5 em Moorburg; SR não muda a segmentação com pluma grande, ajuda (robustez) com pluma pequena; Real-ESRGAN rejeitado (inventa detalhe); `superres: auto` (SwinIR se lado menor < 64 px), `DetectorComSR`, notebook 03 sem placeholder | (ver git log) | 00:55 → 00:30 (o relógio da máquina marca 00:30; minhas estimativas de hora antes estavam adiantadas) |
 | F4 Detectores e segmentadores | feita: workflow YOLO do usuário, `chimney-pgkuy/1`, `smoke-detection-cp8ei/2` (+ SAM 2 na caixa), com e sem SwinIR, falsos positivos em 52 negativos; SAM 3 inviável (morto ao carregar com 3 GB) | (ver git log) | 00:32 → 00:50 |
 | F5 Beer-Lambert | feita: diagnóstico automático (vale em Joinville, não em Moorburg: vapor branco), conservação OK para bicúbico e SwinIR (0,996–1,002), semente por opacidade IoU 0,61 após o SAM 2 (limiar escolhido no teste: otimista) | (ver git log) | 00:50 → 01:00 |
+| F6 Escolha do pipeline | feita: critério declarado; C (detector por quadro) ganha no desenvolvimento por 0,025 mas colapsa no teste (0,142); fica A (SAM 2 em vídeo + semente detecção → opacidade → cliques), SR auto; Joinville sem cliques 0,516 (1º trecho bom, 2º falha); proteção contra o SAM 3 travar a máquina | (ver git log) | 01:00 → 01:15 |
 
 ## 3. Resultados (preenchido ao longo da noite)
 
@@ -87,6 +88,17 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
   0,84 no 2º trecho. Melhor que os detectores (≤ 0,33), pior que os cliques. Limiar escolhido entre 0,10/0,15/0,25 no
   próprio Joinville → **otimista** (não há outro vídeo de fumaça escura para escolher).
 
+## 4. Pipeline escolhido e como trocar (F6; detalhes em docs/metodologia.md "Escolha do pipeline")
+- **Escolhido: SAM 2 em modo vídeo com semente** (`segmentacao.modo: video`), sementes na ordem `sam3_texto` (pula se
+  faltar memória) → `deteccao` (workflow YOLO, validada: área ≤ 35%, ligada à chaminé) → **`opacidade`** (nova: fumaça
+  escura, sem cliques) → `cliques`; `superres.modo: auto` (SwinIR só com pluma pequena).
+- Por quê: no desenvolvimento (Moorburg) o detector quadro a quadro (C) foi um pouco melhor (A − C = −0,025, IC95
+  [−0,047; −0,008]), mas no teste (Joinville) C colapsa (0,142 × 0,806). A só depende do detector para a semente.
+- **Joinville sem cliques** (só sementes automáticas): 0,516 (1º trecho 0,68–0,82, igual aos cliques; 2º trecho
+  0,18–0,21: a semente por opacidade pegou só o núcleo escuro). Com os cliques: 0,806.
+- Como trocar (uma linha cada): `segmentacao.modo: video|quadro`; `deteccao.detector: roboflow|roboflow_modelo|
+  ultralytics|sam3_texto|fundo`; `segmentacao.sementes: [...]`; `superres.modo: auto|sempre|nunca`.
+
 ## 5. Decisões tomadas sozinho (com motivo)
 
 1. **Recursos menores que o previsto na tarefa.** A máquina tem **7 GB de RAM** (não 13), com ~2 GB livres: o resto está
@@ -125,6 +137,11 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 ## 6. Problemas
 
 ### Resolvidos (críticos)
+- **O SAM 3 travaria a máquina na próxima execução de Joinville.** Os pesos (3,4 GB) chegaram ontem às 20:45, depois da
+  última execução; `config/exemplo.yaml` lista `sam3_texto` como 1ª semente e o notebook carregava o modelo se o arquivo
+  existisse. Com ~3–4 GB livres, o kernel morreria (ou, sem limite de memória, a máquina travaria). Corrigido:
+  `Sam3TextDetector` recusa (MemoryError com mensagem) se a memória disponível < 1,6 × o tamanho dos pesos; os notebooks
+  02 e 05 tratam isso como "SAM 3 indisponível" e seguem para a próxima semente (teste em tests/test_superres_e5b.py).
 - **Sobrescrevi sem querer `src/pluma/superres.py` do beta** (F3) ao criar o módulo de SR: o arquivo já existia. Restaurei
   o conteúdo original do git e acrescentei o código novo no fim; os testes antigos de SR (`test_metrics_flow_superres.py`,
   `test_escopo_professora.py`, 14) passam. Conferi que nenhum outro arquivo criado na noite existia antes.

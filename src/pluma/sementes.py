@@ -3,7 +3,9 @@
 Ordem (config `segmentacao.sementes`):
 1. "sam3_texto": SAM 3 com prompt de texto no 1º quadro analisado do trecho (só se os pesos existirem);
 2. "deteccao":   o detector da config (YOLO/Roboflow) + SAM 2 no 1º quadro analisado do trecho;
-3. "cliques":    cliques salvos (comece com 1 a 3; em Joinville 3 cliques deram IoU 0,30-0,42 no 1º trecho) (data/sementes/<vídeo>/f<quadro>.json), em qualquer quadro do trecho.
+3. "opacidade":  τ = −ln(I/I_céu) >= tau_min ligado ao topo da chaminé (+ SAM 2 com caixa e cliques automáticos);
+                só para fumaça mais ESCURA que o céu (Joinville: IoU 0,61 contra a referência; noite de 24/11/2026);
+4. "cliques":    cliques salvos (comece com 1 a 3; em Joinville 3 cliques deram IoU 0,30-0,42 no 1º trecho) (data/sementes/<vídeo>/f<quadro>.json), em qualquer quadro do trecho.
 Toda semente AUTOMÁTICA passa por `validar`: no vídeo de Joinville o YOLO + SAM 2 devolveu o céu (~40% do
 quadro), e uma semente assim estragaria o trecho inteiro. Cada tentativa fica registrada (fonte, aceita?, motivo).
 """
@@ -108,7 +110,7 @@ def _candidatos(fonte, modelo, frame, segmenter, prompt):
 
 def escolher_multi(trecho, quadros, ler_quadro, fontes_de, ids, ordem=("sam3_texto", "deteccao", "cliques"), sam3=None,
                    detector=None, segmenter=None, prompt="interior", pasta_cliques=None, sam2_cliques=None, zoom_de=None,
-                   area_max=0.35, cobertura_min=0.3, raio_px=8.0, raio_assoc_px=20.0, onde="meio"):
+                   area_max=0.35, cobertura_min=0.3, raio_px=8.0, raio_assoc_px=20.0, onde="meio", tau_min=0.25):
     """Uma semente por chaminé (várias plumas). fontes_de(q) -> {id: (x, y)}; ids: chaminés (a 1ª = principal).
 
     SAM 3 / detecção no quadro `quadro_da_semente(quadros, onde)`: cada instância vai para a chaminé mais
@@ -135,7 +137,7 @@ def escolher_multi(trecho, quadros, ler_quadro, fontes_de, ids, ordem=("sam3_tex
             modelo = sam3 if fonte == "sam3_texto" else detector
             if modelo is None:
                 for c in faltam:
-                    tenta(c, fonte=fonte, quadro=qs, aceita=False, motivo="pesos do SAM 3 ausentes" if fonte == "sam3_texto" else "sem detector")
+                    tenta(c, fonte=fonte, quadro=qs, aceita=False, motivo="SAM 3 indisponível (pesos ausentes ou memória insuficiente)" if fonte == "sam3_texto" else "sem detector")
                 continue
             frame = ler_quadro(qs) if frame is None else frame
             cands = _candidatos(fonte, modelo, frame, segmenter, prompt)
@@ -155,6 +157,44 @@ def escolher_multi(trecho, quadros, ler_quadro, fontes_de, ids, ordem=("sam3_tex
                 ok, motivo = validar(m, fontes[c], z, area_max, cobertura_min=cobertura_min, raio=raio_px)
                 confs = [cf for _, cf in meus if cf is not None and cf == cf]
                 tenta(c, fonte=fonte, quadro=qs, aceita=ok, motivo=motivo, conf=max(confs) if confs else None)
+                if ok:
+                    sementes[c] = dict(quadro=qs, mascara=m, fonte=fonte)
+        elif fonte == "opacidade":
+            # semente sem cliques pela opacidade (Beer-Lambert, E5c): só para pluma MAIS ESCURA que o céu
+            from . import opacidade as op
+            from .referencias import cliques_automaticos
+
+            frame = ler_quadro(qs) if frame is None else frame
+            lum = op.luminancia_linear(frame)
+            ceu = op.ceu_envelope(lum)
+            fontes = fontes_de(qs)
+            for c in faltam:
+                topo = fontes.get(c)
+                if topo is None:
+                    tenta(c, fonte=fonte, quadro=qs, aceita=False, motivo="topo da chaminé desconhecido")
+                    continue
+                tau = op.mapa_tau(lum, ceu)
+                tau[int(topo[1] + 15 * z):, :] = 0               # abaixo do topo da chaminé: prédio/chão, não pluma
+                s = op.semente_opacidade(tau, topo, limiar=tau_min, raio_topo_px=15 * z)
+                if s.sum() < 50:
+                    tenta(c, fonte=fonte, quadro=qs, aceita=False, motivo=f"nada com τ >= {tau_min} ligado à chaminé (pluma clara ou fraca)")
+                    continue
+                d = op.diagnostico(lum, ceu, s)
+                if not d["beer_lambert_valido"]:
+                    tenta(c, fonte=fonte, quadro=qs, aceita=False, motivo=d["motivo"])
+                    continue
+                m = s
+                if sam2_cliques is not None:
+                    pts, rot = cliques_automaticos(s, (0, 0, s.shape[1], s.shape[0]), n_pos=8, sep_px=max(10, int(25 * z)),
+                                                   fundo_valido=tau < 0.03)
+                    sam2_cliques.set_image(frame, ("opacidade", qs))
+                    ys, xs = np.nonzero(s)
+                    mm = sam2_cliques(pts, rot, caixa=(xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
+                    if mm is not None and mm.any():
+                        m = mm
+                m = componente_da_chamine(m, topo, raio_px * z)
+                ok, motivo = validar(m, topo, z, area_max, cobertura_min=cobertura_min, raio=raio_px)
+                tenta(c, fonte=fonte, quadro=qs, aceita=ok, motivo=motivo, tau_min=tau_min)
                 if ok:
                     sementes[c] = dict(quadro=qs, mascara=m, fonte=fonte)
         elif fonte == "cliques":

@@ -27,7 +27,7 @@ atualize a seção "Estado" ao fim de cada etapa.
 3. Ordem das etapas: E4+E5 -> E3b -> E5b -> E5c -> E6 -> E7 -> E8 (detalhes em "Plano").
 
 **Noite 23→24/11/2026: execução autônoma de `docs/tarefa_noturna.md` (aprovada pelo usuário).** Andamento fase a fase em
-`docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert).
+`docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert). F6 feita (01:15): pipeline = SAM 2 vídeo + semente (detecção → opacidade → cliques), SR auto.
 
 Antes da noite — próximo passo era: AGUARDAR instruções do usuário (projeto pausado em 23/11/2026; ver "Decisões pendentes (23/11/2026)" abaixo;
 a E3b só começa quando o usuário mandar). E4 e E5 feitas e commitadas (plano aprovado em 23/11/2026; commit ao fim de cada
@@ -71,7 +71,8 @@ ser trocado, e várias decisões dependem disso.
   (31 km, litoral); as seguintes estão a 67-95 km (Rio Negrinho, Itajaí, Morretes, Indaial, Curitiba).
 - Joinville, 24/11/2025: ERA5 100 m 2,09 / 0,92 / 1,10 m/s de 165° / 179° / 220° (10/11/12 UTC). INMET A851: 0,0 / 0,1 /
   1,2 m/s (calmo às 10 e 11). SBJV: calmo / 1,5 m/s de 220° / 1,5 m/s de 150°, chuva fraca e névoa, teto 400 pés. O ERA5 a
-  10 m no local das estações erra a direção em 90°–166° e a velocidade em até ~1,5 m/s: vento fraco e variável; a
+  10 m no local das estações difere em até ~1,5 m/s; direção comparável em só 1 de 6 pares (calmaria em uma das fontes nos outros;
+  frase antiga "erra a direção em 90°–166°" corrigida na noite de 24/11): vento fraco e variável; a
   direção do ERA5 não representa o local (confirma a "direção mal definida" e a parte C não se aplica).
   Direção no vídeo × SBJV (11 UTC, esperado "direita", |sen Δ| = 0,27): trecho 0 compatível, trecho 1 oposto.
 - Verificação: 136 testes (tests/test_vento_e5.py: 5, sem rede); DEMO K = 1,96 e 1,97 (iguais; B2 pulada: vento manual);

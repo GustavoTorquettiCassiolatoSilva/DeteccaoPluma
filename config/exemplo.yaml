@@ -63,7 +63,7 @@ segmentacao:
   pos_processamento: largest
   modo: video                   # padrão: semente + propagação do SAM 2 em cada trecho
   passo_video: 3                # 10 fps (o passo da análise a 5 fps é 6 quadros)
-  sementes: [sam3_texto, deteccao, cliques]
+  sementes: [sam3_texto, deteccao, opacidade, cliques]   # SAM 3 pula se faltar memória; opacidade = semente sem cliques (F5)
   sementes_dir: data/sementes/joinville_ure_2025-11-24
 
 analise:

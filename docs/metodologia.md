@@ -29,7 +29,7 @@ Conferência: $u>0,v=0$ → sopra **para leste** (90°), vem de 270°. O ERA5 fo
 - **Resultado em Joinville (24/11/2025, 10–12 UTC)**:
   - vento fraco e variável nas duas estações (INMET 0,0–1,2 m/s; SBJV calmo, depois 1,5 m/s de 220° e de 150°);
   - chuva fraca, névoa e teto de 400 pés no METAR, coerente com tcc = 1 e umidade de 97%;
-  - o ERA5 a 10 m no local das estações erra a velocidade em até ~1,5 m/s e a **direção em 90°–166°** (quase oposta).
+  - correção (noite de 24/11/2026): a regra de calmaria vale para as DUAS fontes. Dos 6 pares estação × hora, só **1** tem vento ≥ 0,5 m/s na estação E no ERA5 a 10 m (INMET, 12 UTC: diferença de direção −166°); nos outros, uma das duas está em calmaria (o ERA5 dava 0,3–0,4 m/s em várias horas). Não dá para dizer que o ERA5 "erra a direção": os dados mostram que o vento estava fraco e variável demais para comparar direções. Diferença de velocidade: até ~1,5 m/s.
   - Com vento tão fraco, a direção do ERA5 não representa o local. Isso confirma o aviso de "direção mal definida" (dispersão de 126° entre células) e reforça que a parte C não se aplica nesse caso.
 - **Direção observada no vídeo × estações**: o lado esperado na imagem é calculado pelo vento de cada estação na hora do vídeo e comparado com o fluxo lateral de cada trecho. Com o SBJV às 11 UTC (de 220°) o esperado é "direita": o trecho 0 bate e o trecho 1 sai oposto. Mas |sen Δ| = 0,27, quase na linha de visada, então o lado esperado é pouco definido, e o vento observado varia de hora em hora.
 
@@ -133,6 +133,40 @@ No 1º trecho a média cai pouco entre 1,6 s e 3,2 s (0,77 → 0,76). O que domi
   - IoU com o quadro anterior < 0,5;
   - salto de área > 30%.
   - A grade mostra até 8 desses quadros, com a mesma sobreposição do vídeo. Sem nenhum suspeito, mostra os de menor IoU com o anterior e diz isso. Os limites ficam na seção `saida` da config.
+
+### Escolha do pipeline (F6 da noite de 23→24/11/2026)
+
+**Critério, declarado antes do ranking final:**
+1. passa na conservação de τ e não tem artefato relevante;
+2. maior IoU médio, com IC95 por bootstrap, no **desenvolvimento** (Moorburg);
+3. desempate por falsos positivos e tempo de CPU;
+4. confirmação no **teste** (Joinville).
+
+**Candidatos:**
+- **A** = SAM 2 em vídeo com semente (padrão desde 23/11);
+- **C** = detector quadro a quadro + SAM 2 na caixa (`segmentacao.modo: quadro`);
+- com e sem SR. O Real-ESRGAN cai no critério 1.
+
+**Resultado:**
+- **Desenvolvimento (Moorburg, 12 quadros, referência provisória):** A 0,910 [0,883; 0,933] × C 0,935 [0,913; 0,951]; A − C = −0,025 [−0,047; −0,008]. C ganha.
+- **Teste (Joinville, 5 quadros, referência do usuário):** C 0,142 (o detector falha com fumaça cinza contra céu cinza) × A 0,806 com os cliques do usuário, ou 0,516 só com sementes automáticas.
+- **O vencedor do desenvolvimento não se confirma no teste** (colapsa quando o detector falha). Fica **A**, que só depende do detector para a semente: se a detecção é recusada (céu), a semente vem da opacidade e, por último, de cliques.
+- **Ressalva:** A já tinha sido escolhido em 23/11 olhando para Joinville, então os 0,806 não são uma estimativa totalmente independente. A validação final é no vídeo do aluno (§3.1).
+- **SR:** `superres.modo: auto` (SwinIR só com pluma de lado menor < 64 px); nos dois vídeos a pluma é grande e a SR não é aplicada.
+
+**Joinville só com sementes automáticas** (`config/teste_joinville_sem_cliques.yaml`; results/pluma-20261124T040211Z):
+- a detecção é recusada nos dois trechos e a opacidade é aceita;
+- IoU por quadro: 0 → 0,71; 48 → 0,68; 96 → 0,82 (1º trecho, no nível dos cliques); 378 → 0,18; 420 → 0,21. No 2º trecho (zoom 1,72×) a opacidade pegou só o núcleo escuro (3,9% do quadro, contra 21,7% da semente do usuário) e a propagação ficou pequena demais (recall ~0,2).
+- Média 0,516. Com os cliques, nos mesmos quadros sem semente, 0,806.
+
+**Como trocar de método (uma linha da config cada):**
+
+| Linha | Valores | Efeito |
+|---|---|---|
+| `segmentacao.modo` | `video` (padrão) \| `quadro` | propagação do SAM 2 × detector + SAM 2 em cada quadro |
+| `deteccao.detector` | `roboflow` (workflow do usuário) \| `roboflow_modelo` (+ `roboflow_modelo: "chimney-pgkuy/1"`) \| `ultralytics` (+ `pesos_yolo`) \| `sam3_texto` \| `fundo` | detector usado na semente (modo vídeo) ou em cada quadro |
+| `segmentacao.sementes` | lista ordenada de `sam3_texto`, `deteccao`, `opacidade`, `cliques` | de onde vem a semente; a 1ª aceita vence |
+| `superres.modo` | `auto` \| `sempre` \| `nunca` | SR antes da detecção; `superres.metodo`: `swinir` \| `bicubico` |
 
 ## 4. Medidas aparentes (parte A)
 

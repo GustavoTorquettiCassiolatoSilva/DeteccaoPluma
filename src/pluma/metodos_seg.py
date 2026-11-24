@@ -123,15 +123,30 @@ def sam2_video_bidirectional(video, quadro_semente, quadro_ini, quadro_fim, masc
     return out
 
 
+def memoria_disponivel_mb():
+    """MemAvailable do Linux em MB (None se não der para ler)."""
+    try:
+        for ln in Path("/proc/meminfo").read_text().splitlines():
+            if ln.startswith("MemAvailable:"):
+                return int(ln.split()[1]) / 1024
+    except OSError:
+        return None
+    return None
+
+
 class Sam3TextDetector:
     """SAM 3 com prompt de texto: devolve Detection(caixa envolvente, confiança máxima, união das máscaras).
 
     Substitui o YOLO (e o SAM 2) quando não há detector treinado para o caso. conf = limiar das instâncias.
     """
 
-    def __init__(self, pesos, texto="smoke", conf=0.25):
+    def __init__(self, pesos, texto="smoke", conf=0.25, fator_memoria=1.6):
         if not Path(pesos).exists():
             raise FileNotFoundError(f"pesos do SAM 3 não encontrados: {pesos} (baixar de huggingface.co/facebook/sam3).")
+        precisa = fator_memoria * Path(pesos).stat().st_size / 2**20
+        livre = memoria_disponivel_mb()
+        if livre is not None and livre < precisa:   # carregar sem memória trava a máquina (noite de 24/11/2026: morto com 3 GB)
+            raise MemoryError(f"SAM 3 precisa de ~{precisa:.0f} MB livres e há {livre:.0f} MB: indisponível nesta máquina.")
         from ultralytics.models.sam import SAM3SemanticPredictor
 
         self.texto, self.conf = texto, conf
