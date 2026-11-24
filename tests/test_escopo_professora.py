@@ -116,3 +116,21 @@ def test_efeito_da_sr_na_segmentacao():
     assert list(df.variante) == ["alta resolução", "baixa resolução", "baixa + bicúbico", "baixa + SR"]
     assert df.IoU.iloc[0] == pytest.approx(1.0) and (df.IoU > 0.5).all()
     assert df.diferenca_vs_bicubico.dropna().iloc[0] == pytest.approx(0)  # SR = bicúbico -> nenhuma mudança
+
+
+def test_fundo_com_quadro_ampliado_pela_superresolucao():
+    from pluma import segmentation as seg
+
+    """Detector 'fundo' com a SR ligada: o fundo fica na resolução original e o quadro chega ampliado (×4). A
+    comparação é feita na resolução do fundo e a máscara volta ampliada (antes: erro de forma no broadcast)."""
+    rng = np.random.default_rng(0)
+    bg = np.full((60, 80, 3), 180, np.uint8) + rng.integers(0, 4, (60, 80, 3), dtype=np.uint8)
+    f = bg.copy()
+    f[20:35, 30:50] = 60                                            # pluma escura
+    grande = cv2.resize(f, (320, 240), interpolation=cv2.INTER_CUBIC)
+    det = seg.BackgroundDiffDetector(bg, tau=30)
+    d = det(grande)
+    assert d is not None and d.mask.shape == (240, 320)
+    x0, y0, x1, y1 = d.box
+    assert abs(x0 - 120) <= 12 and abs(y0 - 80) <= 12 and abs(x1 - 200) <= 12 and abs(y1 - 140) <= 12
+    assert det(cv2.resize(bg, (320, 240), interpolation=cv2.INTER_CUBIC)) is None     # sem pluma: nada

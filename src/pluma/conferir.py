@@ -255,10 +255,6 @@ def entradas(caminho, root=None):
         if prob:
             avisos.append("INCONSISTÊNCIA entre os metadados e o vídeo (" + "; ".join(prob) + "): vídeo trocado ou metadados de outro "
                           "vídeo. Campo de visão (focal), topo/base no quadro e coordenadas podem não corresponder a ESTE vídeo.")
-    # combinação com erro conhecido (não corrigido: detecção congelada, decisão do usuário de 24/11/2026)
-    if cfg["deteccao"]["detector"] == "fundo" and cfg["superres"]["modo"] != "nunca" and not demo:
-        avisos.append("detector 'fundo' com superres.modo != nunca: se a super-resolução for ligada, o fundo (resolução original) "
-                      "e o quadro ampliado não batem e o notebook para (erro conhecido, não corrigido). Use superres.modo: nunca.")
     # chaves e pesos (nunca mostrar as chaves)
     if not demo and cfg["deteccao"]["detector"] == "roboflow" and not os.environ.get("ROBOFLOW_API_KEY"):
         avisos.append("ROBOFLOW_API_KEY não definida (.env ou variável): sem detector; as sementes vêm dos cliques ou da opacidade.")

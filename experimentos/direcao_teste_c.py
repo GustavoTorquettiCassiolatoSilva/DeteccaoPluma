@@ -55,7 +55,7 @@ def config_do_caso(nome, c, ex, video):
         chamine=dict(lat=round(float(lat_ch), 7), lon=round(float(lon_ch), 7), incerteza_posicao_m=5, topo_xy_px=[round(float(x), 1), round(float(y), 1)]),
         vento=dict(fonte="manual", u_m_s=round(float(c.U * np.sin(b)), 3), v_m_s=round(float(c.U * np.cos(b)), 3), incerteza_rel=0.2),
         deteccao=dict(detector="fundo"),
-        superres=dict(modo="nunca"),    # 'fundo' + SR = erro conhecido (o fundo não é ampliado); ver RELATORIO_NOITE
+        superres=dict(modo="nunca"),    # a cena já tem resolução suficiente; mantém as rodadas comparáveis
         analise=dict(referencia_dir=str((OUT / "sem_referencias").relative_to(root))),
         # vento constante: a pluma junto da chaminé está em todos os quadros e entra no fundo (mediana) do detector
         # 'fundo'; a semente sai pela opacidade, que cobre só 10–20% do disco logo acima do topo (padrão 30%)

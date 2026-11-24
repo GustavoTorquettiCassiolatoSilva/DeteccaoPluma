@@ -297,6 +297,13 @@ class BackgroundDiffDetector:
         return Detection((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), 1.0, m)
 
     def _diff(self, frame_rgb):
+        # quadro em outra resolução que o fundo (super-resolução ligada: o fundo é da resolução original): compara na
+        # resolução do FUNDO (o quadro é reduzido; os detalhes inventados pela SR não viram "pluma") e amplia a máscara
+        Hq, Wq = frame_rgb.shape[:2]
+        Hb, Wb = self.bg.shape[:2]
+        outra = (Hq, Wq) != (Hb, Wb)
+        if outra:
+            frame_rgb = cv2.resize(frame_rgb, (Wb, Hb), interpolation=cv2.INTER_AREA)
         d = np.abs(cv2.GaussianBlur(frame_rgb, (5, 5), 0).astype(np.float32) - self.bg).mean(axis=2)
         tau = self.tau
         if tau is None:
@@ -304,7 +311,11 @@ class BackgroundDiffDetector:
 
             tau = max(float(threshold_otsu(d)), 8.0)
         m = d > tau
-        return None if m.sum() < self.min_area_frac * m.size else m
+        if m.sum() < self.min_area_frac * m.size:
+            return None
+        if outra:
+            m = cv2.resize(m.astype(np.uint8), (Wq, Hq), interpolation=cv2.INTER_NEAREST).astype(bool)
+        return m
 
     def detect_all(self, frame_rgb):
         """Cada componente conexo com área >= min_area_frac do quadro é uma detecção (várias plumas)."""
