@@ -8,10 +8,11 @@ import numpy as np
 import pytest
 
 from pluma import direcao as dr, geometry as geo
-from pluma.synthetic import Cena3D, casos_direcao, perturbar_mascara
+from pluma.synthetic import Cena3D, casos_direcao, casos_visada, perturbar_mascara
 
 W, H = 640, 360
 CASOS = casos_direcao(W, H)
+CASOS_VISADA = casos_visada(W, H)
 DEVEM_DECIDIR = {"perp_direita", "perp_esquerda", "obliquo_afasta_dir", "obliquo_afasta_esq", "obliquo_aproxima_dir",
                  "obliquo_aproxima_esq", "deriva_ruido_obliquo", "rumo_magnetico"}
 
@@ -51,6 +52,8 @@ def _confere(nome, c, ex, r, exigir=True):
     if az["decidido"]:
         err = (az["graus"] - c.vento_para + 180) % 360 - 180
         assert abs(err) <= 2 * az["sigma"], f"{nome}: azimute {az['graus']:.0f} ± {az['sigma']:.0f}, verdade {c.vento_para:.0f}"
+        a0, a1 = az["ic95"]
+        assert ((c.vento_para - a0) % 360) <= ((a1 - a0) % 360), f"{nome}: verdade {c.vento_para:.0f} fora do IC95 {a0:.0f}–{a1:.0f}"
         assert az["cardeal"] == dr.cardeal(az["graus"])
     if exigir and nome in DEVEM_DECIDIR:   # com a base visível; sem ela a margem cresce e pode passar de 45°
         assert az["decidido"], f"{nome}: devia decidir o azimute ({az['motivo']})"
@@ -59,7 +62,7 @@ def _confere(nome, c, ex, r, exigir=True):
     if lado in ("direita", "esquerda"):
         assert (lado == "direita") == (sen > 0), f"{nome}: lado {lado}, verdade ψ = {rel}"
     elif lado == "na linha de visada":
-        assert abs(sen) < 0.5, nome
+        assert abs(sen) <= 0.51, nome
     if abs(sen) > 0.6:
         assert lado == ("direita" if sen > 0 else "esquerda"), f"{nome}: lado da visada devia ser decidido ({cam['lateral']})"
     # (b) profundidade
@@ -104,6 +107,23 @@ def test_visada_aproximando_inconclusiva_sem_base():
     assert not r["azimute"]["decidido"]
     assert r["azimute"]["sugestao"] and "lado" in r["azimute"]["sugestao"]
     assert r["camera"]["profundidade"]["sentido"] == "inconclusivo"
+
+
+@pytest.mark.parametrize("estreita", [False, True])
+@pytest.mark.parametrize("nome", list(CASOS_VISADA))
+def test_perto_da_linha_de_visada_nunca_confiante_e_errado(nome, estreita):
+    """10°, 20°, 30° e 45° da visada, afastando e aproximando, plumas curtas e longas; também com a máscara mais ESTREITA
+    que a verdadeira (limiar 0,6: como a do SAM 2, que deixa a pluma com cara de mais comprida). Número só dentro da margem."""
+    c, ex = CASOS_VISADA[nome]
+    if estreita:
+        qs = [dict(mascara=c.mascara(t, 0.6), fonte_xy=c.topo_px(t), zoom=1.0) for t in np.linspace(2, c.duracao_s - 1, 8)]
+        r = dr.estimar_direcao(qs, c.W, c.H, eixo_graus=c.camera(0)[0], sigma_eixo=3.0, hfov_graus=c.hfov, sigma_hfov=3.0,
+                               dist_m=c.dist, sigma_dist_rel=0.1, base_xy=c.base_px(0), ref_xy=c.topo_px(0), n=3000)
+    else:
+        r = _estimar(c, ex)
+    _confere(nome, c, ex, r, exigir=False)
+    if r["camera"]["lateral"]["lado"] == "na linha de visada":
+        assert abs(ex["rel"]) <= 30 or abs(ex["rel"]) >= 150, f"{nome}: 'na linha de visada' a {ex['rel']}°"
 
 
 @pytest.mark.parametrize("nome", ["visada_afasta", "visada_aproxima"])

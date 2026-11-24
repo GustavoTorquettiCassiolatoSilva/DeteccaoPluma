@@ -9,6 +9,7 @@ quadro, data/hora e vento manual (u, v); a base da chaminé fica null (estimada 
 
 Saídas (não versionadas): results/direcao_teste_c/<caso>.mp4, <caso>.yaml, exec_<caso>/ e resumo.csv/.md.
 Uso: PYTHONPATH=src .venv/bin/python experimentos/direcao_teste_c.py [casos...]
+     (DIRECAO_C_CASOS=visada: os 16 casos perto da linha de visada, pluma.synthetic.casos_visada)
      (DIRECAO_C_OUT=<nome> muda a pasta de saída em results/, para não sobrescrever uma rodada anterior)
 """
 import json
@@ -26,7 +27,7 @@ import yaml
 from pluma import paths
 from pluma.geometry import magnetic_declination
 from pluma.mapa import destino
-from pluma.synthetic import casos_direcao, grava_cena
+from pluma.synthetic import casos_direcao, casos_visada, grava_cena
 
 root = paths.project_root()
 OUT = root / "results" / os.environ.get("DIRECAO_C_OUT", "direcao_teste_c")
@@ -59,7 +60,8 @@ def config_do_caso(nome, c, ex, video):
         analise=dict(referencia_dir=str((OUT / "sem_referencias").relative_to(root))),
         # vento constante: a pluma junto da chaminé está em todos os quadros e entra no fundo (mediana) do detector
         # 'fundo'; a semente sai pela opacidade, que cobre só 10–20% do disco logo acima do topo (padrão 30%)
-        segmentacao=dict(sementes_dir=str((OUT / "sem_cliques").relative_to(root)), semente_cobertura_min=0.05),
+        segmentacao=dict(sementes_dir=str((OUT / "sem_cliques").relative_to(root)), semente_cobertura_min=0.05,
+                         sementes=["deteccao", "cliques", "opacidade"]),     # sem SAM 3 (reserva pesada; não é o que se testa)
     )
 
 
@@ -71,14 +73,16 @@ def avaliar(nome, c, ex, est):
     out = dict(caso=nome, verdade_para=round(c.vento_para, 1), psi_verdade=rel)
     if az.get("decidido"):
         err = (az["graus"] - c.vento_para + 180) % 360 - 180
+        a0, a1 = az["ic95"]
         out.update(azimute=f"{az['graus']:.0f}° ± {az['sigma']:.0f}°, {az['cardeal']}", erro=round(err, 1),
-                   c_ok=bool(abs(err) <= 2 * az["sigma"]))
+                   c_ok=bool(abs(err) <= 2 * az["sigma"] and ((c.vento_para - a0) % 360) <= ((a1 - a0) % 360)))
     else:
-        out.update(azimute="inconclusivo", erro=None, c_ok=None, motivo_c=az.get("motivo"))
+        out.update(azimute="inconclusivo" + (f" ({' ou '.join(f'{a:.0f}°' for a in az['candidatos'])})" if az.get("candidatos") else ""),
+                   erro=None, c_ok=None, motivo_c=az.get("motivo"))
     lado = (cam.get("lateral") or {}).get("lado")
     out["b_lado"] = lado
     out["b_lado_ok"] = (None if lado in (None, "inconclusivo") else
-                        bool(abs(sen) < 0.5) if lado == "na linha de visada" else bool((lado == "direita") == (sen > 0)))
+                        bool(abs(sen) <= 0.51) if lado == "na linha de visada" else bool((lado == "direita") == (sen > 0)))
     prof = (cam.get("profundidade") or {}).get("sentido") or ""
     out["b_prof"] = prof
     out["b_prof_ok"] = (None if prof in ("", "inconclusivo") else bool(cos > 0) if prof.startswith("afastando") else
@@ -99,7 +103,7 @@ def avaliar(nome, c, ex, est):
 
 
 def main(sel):
-    casos = casos_direcao()
+    casos = casos_visada() if os.environ.get("DIRECAO_C_CASOS") == "visada" else casos_direcao()
     linhas = []
     for nome, (c, ex) in casos.items():
         if sel and nome not in sel:

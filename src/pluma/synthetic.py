@@ -357,3 +357,23 @@ def casos_direcao(W=960, H=540, **kw):
     c["deriva_ruido_obliquo"] = (Cena3D(vento_para=(rumo + 60) % 360, deriva_graus=1.5, seed=21, **base), dict(rel=60, ruido_mascara=1.0))
     c["rumo_magnetico"] = (Cena3D(vento_para=(rumo - 70) % 360, seed=22, **base), dict(rel=-70, magnetico=True))
     return c
+
+
+FORMAS_VISADA = {"curta": dict(s_max=150.0, cresc=0.10),    # curta e larga (150 m, raio cresce 0,10 m/m)
+                 "longa": dict(s_max=350.0, cresc=0.05)}    # longa e fina (350 m < 400 m até a câmera; parece comprida)
+
+
+def casos_visada(W=960, H=540, **kw):
+    """Casos PERTO da linha de visada (pedido do usuário, 24/11/2026): 10°, 20°, 30° e 45° da visada, afastando-se e
+    aproximando-se, com plumas curtas e longas (16 casos; o lado alterna com o ângulo: 10° e 30° à direita, 20° e 45° à
+    esquerda). Uma pluma quase na visada que PAREÇA comprida passa do limite de alongamento: não pode dar número errado."""
+    base = dict(W=W, H=H, eixo=EIXO_CASOS, off_chamine=OFF_CASOS, **kw)
+    rumo = EIXO_CASOS + OFF_CASOS
+    c = {}
+    for forma, fk in FORMAS_VISADA.items():
+        for a in (10, 20, 30, 45):
+            lado = 1 if a in (10, 30) else -1
+            for sentido, rel in (("afasta", lado * a), ("aproxima", lado * (180 - a))):
+                c[f"visada{a}_{sentido}_{forma}"] = (Cena3D(vento_para=(rumo + rel) % 360, seed=100 + a + len(c), **fk, **base),
+                                                    dict(rel=rel))
+    return c
