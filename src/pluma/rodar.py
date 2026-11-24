@@ -522,12 +522,42 @@ def refazer_relatorio(pasta):
             m = re.search(r"Registrado: (pluma-\w+)", t)
             if m:
                 run_id = m.group(1)
-    dec = json.loads((pasta / "decisoes.json").read_text())
+    dec = incorporar_sam3(pasta, json.loads((pasta / "decisoes.json").read_text()))
     refs = None
     for cand in (pasta / "referencias_propostas",):
         if cand.exists():
             refs = (cand, len(list(cand.glob("f??????.png"))))
     return relatorio(pasta / "config_efetiva.yaml", pasta, dec, run_id, erros, refs)
+
+
+def incorporar_sam3(pasta, dec):
+    """SAM 3 de reserva (sam3_reserva.json, escrito pelo notebook): memória, comando e texto escolhido vão para o
+    decisoes.json ("sam3_reserva") e viram linhas de decisão/aviso no relatório. Sem o arquivo: nada (SAM 3 não foi preciso)."""
+    arq = Path(pasta) / "sam3_reserva.json"
+    if not arq.exists() or dec.get("sam3_reserva") is not None:
+        return dec
+    try:
+        ev = json.loads(arq.read_text())
+    except (OSError, ValueError):
+        return dec
+    dec["sam3_reserva"] = ev
+    for e in ev:
+        if e.get("rodou") is False:
+            dec["avisos"].append(f"SAM 3 (semente de reserva) não rodou no quadro {e.get('quadro')}: {e.get('motivo')}; "
+                                 "a semente seguiu para a opacidade")
+        elif e.get("rodou"):
+            mem = e.get("memoria") or {}
+            dec["decisoes"].append(f"SAM 3 (semente de reserva) rodou no quadro {e.get('quadro')}"
+                                   + (f" em {e['segundos']} s" if e.get("segundos") else " (cache)")
+                                   + (f", limite {e['limite_mb']} MB de RAM + swap livre ({mem.get('motivo')})" if e.get("limite_mb") else ""))
+        elif "escolha" in e:
+            x = e["escolha"]
+            conf = "; ".join(f"{t['texto']}: {'aceita' if t['aceita'] else 'recusada'}"
+                             + (f" (conf {t['conf']})" if t.get("conf") is not None else "") + f" — {t['motivo']}" for t in x["textos"])
+            dec["decisoes"].append(f"SAM 3, trecho {x['trecho']}, chaminé {x['pluma']}: texto escolhido = "
+                                   f"{repr(x['texto']) if x['texto'] else 'nenhum (todos recusados)'} [{conf}]")
+    (Path(pasta) / "decisoes.json").write_text(json.dumps(dec, indent=1, ensure_ascii=False, default=_py))
+    return dec
 
 
 def executar(caminho, saida=None, referencias=True):
@@ -545,6 +575,7 @@ def executar(caminho, saida=None, referencias=True):
         print(" -", x, flush=True)
     nb, run_id, erros = executar_notebook(efetiva, pasta)
     print("execução:", run_id, "| erros:", erros or "nenhum", flush=True)
+    dec = incorporar_sam3(pasta, dec)
     refs = propor_referencias(efetiva, run_id, pasta) if referencias and run_id else None
     try:
         mp = fazer_mapa(efetiva, run_id, pasta) if run_id else None

@@ -94,7 +94,7 @@ PADRAO = {
         "segmentador": "sam2",             # "sam2" ou "nenhum" (usa a máscara do detector ou a caixa)
         "modo": "video",                   # "video" (PADRÃO: semente + propagação do SAM 2 no trecho) ou "quadro"
         "passo_video": 3,                  # SAM 2 vídeo usa 1 a cada N quadros (deve dividir o passo da análise)
-        "sementes": ["deteccao", "cliques", "opacidade"],   # ordem das fontes (pluma.sementes); SAM 3 ("sam3_texto") FORA até aprovação do usuário (24/11/2026)
+        "sementes": ["deteccao", "cliques", "sam3_texto", "opacidade"],   # ordem das fontes (pluma.sementes); SAM 3 = reserva (usuário, 24/11/2026)
         "semente_tau_min": 0.25,           # fonte "opacidade": limiar de τ = −ln(I/I_céu) (fumaça escura; F5 da noite)
         "sementes_dir": None,              # cliques de semente (f<quadro>.json); null = data/sementes/<nome do vídeo>
         "semente_area_max": 0.35,          # semente automática maior que isso (fração do quadro) = céu: rejeitada
@@ -105,7 +105,8 @@ PADRAO = {
         "pesos_sam": "sam2.1_b.pt",
         "prompt": "interior",              # "interior", "centro" ou "caixa" (ver segmentation.segment_in_box)
         "pesos_sam3": "sam3.pt",           # SAM 3 (huggingface.co/facebook/sam3), em modelos/
-        "texto_sam3": "smoke",             # prompt de texto do SAM 3
+        "texto_sam3": "smoke",             # prompt de texto do SAM 3 como DETECTOR (deteccao.detector = sam3_texto)
+        "textos_sam3": ["smoke", "steam"], # semente de reserva: fica o texto com a máscara aceita de maior confiança
         "pos_processamento": "largest",    # "none", "largest" ou "full"
     },
     "plumas": {                            # identidade de várias plumas (pluma.plumas)

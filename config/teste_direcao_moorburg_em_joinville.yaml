@@ -56,7 +56,7 @@ segmentacao:                    # como em config/teste_moorburg.yaml (mesmo víd
   pos_processamento: largest
   modo: video
   passo_video: 30
-  sementes: [deteccao, cliques, opacidade]
+  sementes: [deteccao, cliques, sam3_texto, opacidade]
   sementes_dir: data/sementes/moorburg_2017_commons
 
 analise:

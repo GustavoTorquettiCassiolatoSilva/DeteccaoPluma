@@ -123,7 +123,7 @@ segmentacao:
   pos_processamento: largest    # none | largest | full
   modo: video                   # video (padrão: semente + propagação do SAM 2) | quadro
   passo_video: 3                # 1 a cada N quadros no SAM 2 vídeo (deve dividir o passo da análise)
-  sementes: [deteccao, cliques, opacidade]   # ordem das fontes da semente (SAM 3 fora até aprovação do usuário)
+  sementes: [deteccao, cliques, sam3_texto, opacidade]   # ordem das fontes da semente (SAM 3 = reserva: só se as anteriores falharem e houver memória)
   sementes_dir: null            # cliques de semente; null = data/sementes/<nome do vídeo>
   semente_area_max: 0.35        # VÍDEO DE PERTO: a pluma pode passar de 35% do quadro -> aumentar
   semente_cobertura_min: 0.3    # fração mínima coberta logo acima da chaminé (0 desliga)

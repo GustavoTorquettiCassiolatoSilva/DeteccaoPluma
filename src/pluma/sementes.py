@@ -1,11 +1,13 @@
 """Semente do SAM 2 em modo vídeo: máscara inicial de cada trecho, obtida sem cliques sempre que possível.
 
-Ordem (config `segmentacao.sementes`):
-1. "sam3_texto": SAM 3 com prompt de texto no 1º quadro analisado do trecho (só se os pesos existirem);
-2. "deteccao":   o detector da config (YOLO/Roboflow) + SAM 2 no 1º quadro analisado do trecho;
-3. "opacidade":  τ = −ln(I/I_céu) >= tau_min ligado ao topo da chaminé (+ SAM 2 com caixa e cliques automáticos);
-                só para fumaça mais ESCURA que o céu (Joinville: IoU 0,61 contra a referência; noite de 24/11/2026);
-4. "cliques":    cliques salvos (comece com 1 a 3; em Joinville 3 cliques deram IoU 0,30-0,42 no 1º trecho) (data/sementes/<vídeo>/f<quadro>.json), em qualquer quadro do trecho.
+Ordem padrão (config `segmentacao.sementes`; decisão do usuário de 24/11/2026: [deteccao, cliques, sam3_texto, opacidade]):
+1. "deteccao":   o detector da config (YOLO/Roboflow) + SAM 2 no quadro da semente (meio do trecho, por padrão);
+2. "cliques":    cliques salvos (comece com 1 a 3; em Joinville 3 cliques deram IoU 0,30-0,42 no 1º trecho)
+                (data/sementes/<vídeo>/f<quadro>.json), em qualquer quadro do trecho;
+3. "sam3_texto": RESERVA. SAM 3 com texto ("smoke" e "steam"; fica a máscara aceita de maior confiança) num processo
+                separado com limite de memória (`pluma.sam3_reserva`); sem memória (RAM + swap) ou morto: pula, com aviso;
+4. "opacidade":  τ = −ln(I/I_céu) >= tau_min ligado ao topo da chaminé (+ SAM 2 com caixa e cliques automáticos);
+                só para fumaça mais ESCURA que o céu (Joinville: IoU 0,61 contra a referência; noite de 24/11/2026).
 Toda semente AUTOMÁTICA passa por `validar`: no vídeo de Joinville o YOLO + SAM 2 devolveu o céu (~40% do
 quadro), e uma semente assim estragaria o trecho inteiro. Cada tentativa fica registrada (fonte, aceita?, motivo).
 """
@@ -133,6 +135,45 @@ def escolher_multi(trecho, quadros, ler_quadro, fontes_de, ids, ordem=("sam3_tex
         faltam = [c for c in ids if c not in sementes]
         if not faltam:
             break
+        if fonte == "sam3_texto" and sam3 is not None and hasattr(sam3, "candidatos"):
+            # SAM 3 de reserva (pluma.sam3_reserva): processo separado, vários textos; fica a máscara ACEITA de maior confiança
+            from .sam3_reserva import Sam3Indisponivel
+
+            try:
+                por_texto = sam3.candidatos(qs)
+            except Sam3Indisponivel as e:
+                for c in faltam:
+                    tenta(c, fonte=fonte, quadro=qs, aceita=False, motivo=str(e))
+                continue
+            from .plumas import associar_chamines
+
+            fontes = fontes_de(qs)
+            for c in faltam:
+                melhor, avaliados = None, []
+                for texto, cands in por_texto.items():
+                    cands = [(m, cf) for m, cf in cands if m.any()]
+                    if not cands:
+                        avaliados.append(dict(texto=texto, aceita=False, motivo="nada detectado"))
+                        continue
+                    dono, _ = associar_chamines([m for m, _ in cands], fontes, raio_assoc_px * z)
+                    meus = [(m, cf) for (m, cf), d in zip(cands, dono) if d == c]
+                    if not meus:
+                        avaliados.append(dict(texto=texto, aceita=False, motivo="nenhuma máscara perto da chaminé"))
+                        continue
+                    m = componente_da_chamine(np.any([x for x, _ in meus], axis=0), fontes[c], raio_px * z)
+                    ok, motivo = validar(m, fontes[c], z, area_max, cobertura_min=cobertura_min, raio=raio_px)
+                    cf = max((x for _, x in meus if x == x), default=float("nan"))
+                    avaliados.append(dict(texto=texto, aceita=ok, motivo=motivo, conf=round(cf, 3) if cf == cf else None))
+                    if ok and (melhor is None or (cf if cf == cf else -1) > melhor[2]):
+                        melhor = (texto, m, cf if cf == cf else -1)
+                res = (f"texto '{melhor[0]}' (maior confiança entre as aceitas)" if melhor else "nenhum texto aceito")
+                tenta(c, fonte=fonte, quadro=qs, aceita=melhor is not None, motivo=res, textos=avaliados,
+                      texto=melhor[0] if melhor else None)
+                if hasattr(sam3, "registrar_escolha"):
+                    sam3.registrar_escolha(trecho=trecho, pluma=c, quadro=qs, texto=melhor[0] if melhor else None, textos=avaliados)
+                if melhor:
+                    sementes[c] = dict(quadro=qs, mascara=melhor[1], fonte=fonte, texto=melhor[0])
+            continue
         if fonte in ("sam3_texto", "deteccao"):
             modelo = sam3 if fonte == "sam3_texto" else detector
             if modelo is None:
