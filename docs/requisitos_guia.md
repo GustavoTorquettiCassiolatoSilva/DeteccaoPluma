@@ -3,7 +3,7 @@
 Fonte: `../modelagem_computacional-5.pdf` (Profa Raquel Lobosco, 5 páginas). Cada linha é uma exigência (ou sugestão
 explícita) do guia. **Status**: OK = atendido e verificado; PARCIAL = existe mas falta parte (dita na coluna); FALTA =
 não existe. A coluna "Fase" diz em que fase da noite (`docs/tarefa_noturna.md`) o item foi ou será tratado.
-Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
+Estado inicial: 23/11/2026, 23:40 (antes da F1). **Estado final da noite: 24/11/2026, 02:10** (todas as linhas com status).
 
 ## §1 Objetivo e escopo
 
@@ -14,7 +14,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 | Acompanhar posição e forma no tempo | `tracking.consecutive_table`, `plumas` (IDs), `flow.movimento` (E4) | OK | — |
 | Associar a coordenadas, horários e meteorologia | `geometry`, `wind`, `era5`, `observado`, config | OK (Joinville); Moorburg sem data | F1 |
 | Comparar a evolução visual com o vento | notebook 02 B/B2 + `pluma.direcao`: lado por trecho (significância + 2 estimadores), lado esperado (calmaria, Δ ± 2σ), estações, azimute em graus por projeção | OK | F7 |
-| Avaliar desempenho e limites em cenários diferentes | Joinville (fumaça escura, céu nublado, câmera na mão) + Moorburg (vapor branco, céu azul com cúmulos, câmera quase parada, full HD) + DEMO | PARCIAL: Moorburg configurado e com linha de base (F1); comparação nas fases seguintes | F1–F4 |
+| Avaliar desempenho e limites em cenários diferentes | Joinville (fumaça escura, céu nublado, câmera na mão) + Moorburg (vapor branco, céu azul com cúmulos, full HD) + DEMO; comparação de detectores, SR, sementes e pipeline (F1–F6, `docs/RELATORIO_NOITE.md`) | OK | F1–F6 |
 | Definir o que é pluma e quais variações visuais entram | `docs/metodologia.md` §0 | OK | F0 |
 
 ## §2 Perguntas de pesquisa (respondidas com dados independentes)
@@ -26,7 +26,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 | 3. Variação de área, orientação e centroide entre quadros consecutivos | notebook 02 parte A (`atributos_aparentes.csv`, IoU com o anterior) | OK | — |
 | 4. Direção observada compatível com o vento | notebook 02 B/B2, `pluma.direcao`, metodologia §2a | OK (respondida: inconclusiva em Joinville por vento calmo/variável e na linha de visada; Moorburg sem data) | F7 |
 | 5. SR melhora detecção/segmentação sem erros relevantes | F3 (`experimentos/f3_superres*.py`, notebook 03, metodologia §10): sem ganho com pluma grande; SwinIR evita falhas com pluma de 23–35 px; Real-ESRGAN inventa detalhe | PARCIAL: respondida em Moorburg (desenvolvimento, ref. provisória); teste em Joinville na F4 | F3, F4 |
-| Avaliação em dados independentes (sem separar quadros semelhantes) | sementes fora da média (notebook 05) | PARCIAL | F2, F6, F8 |
+| Avaliação em dados independentes (sem separar quadros semelhantes) | escolhas em Moorburg (desenvolvimento), teste em Joinville; sementes fora das médias; treino com blocos de tempo e intervalo | PARCIAL: o pipeline escolhido já tinha sido decidido olhando Joinville (23/11), então Joinville não é totalmente independente para ele; falta o vídeo do aluno | F2, F6, F8 |
 
 ## §3 Dados e metadados
 

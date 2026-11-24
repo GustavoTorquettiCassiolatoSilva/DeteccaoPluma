@@ -11,12 +11,12 @@ atualize a seção "Estado" ao fim de cada etapa.
 - [x] E3 Vídeo de saída com sobreposição (23/11/2026; MP4 H.264 + GIF no notebook)
 - [x] E4 Movimento por trecho (23/11/2026; fluxo por textura, câmera descontada, subida, seta no vídeo, trechos como janelas)
 - [x] E5 Vento ERA5 das horas vizinhas + INMET (A851 Itapoá: não há estação "Joinville" em 2025) + METAR SBJV (23/11/2026)
-- [ ] E3b Comparação de detectores (YOLO atual, 1-2 modelos públicos do Roboflow Universe, SAM 3)
-- [ ] E5b Super-resolução em volta da pluma (avaliada no notebook 03)
-- [ ] E5c Opacidade por Beer-Lambert (teste de conservação; opacidade como semente do SAM 2)
-- [ ] E6 K pelos perfis de opacidade, com incerteza completa
-- [ ] E7 Mapa folium
-- [ ] E8 Documentação (Colab opcional)
+- [x] E3b Comparação de detectores (noite 24/11: F4) (YOLO atual, 1-2 modelos públicos do Roboflow Universe, SAM 3)
+- [x] E5b Super-resolução antes da detecção (noite 24/11: F3; SwinIR, auto) (avaliada no notebook 03)
+- [x] E5c Opacidade por Beer-Lambert (noite 24/11: F5) (teste de conservação; opacidade como semente do SAM 2)
+- [~] E6 K pelos perfis de opacidade (noite 24/11: F10; validado em sintético, não aplicável aos 2 vídeos)
+- [x] E7 Mapa folium (noite 24/11: F11)
+- [~] E8 Documentação (noite 24/11: F12; README com 5 passos; falta o vídeo do aluno)
 
 ### Decisões com a professora (23/11/2026)
 1. O projeto RECOMENDA câmera parada ou com pouco movimento. O código detecta sozinho os trechos estáveis e descarta só
@@ -27,7 +27,7 @@ atualize a seção "Estado" ao fim de cada etapa.
 3. Ordem das etapas: E4+E5 -> E3b -> E5b -> E5c -> E6 -> E7 -> E8 (detalhes em "Plano").
 
 **Noite 23→24/11/2026: execução autônoma de `docs/tarefa_noturna.md` (aprovada pelo usuário).** Andamento fase a fase em
-`docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert). F6 feita (01:15): pipeline = SAM 2 vídeo + semente (detecção → cliques → opacidade), SR auto. F7 feita (01:20): direção com "inconclusivo", ressecção, azimute por projeção, precipitação. F8 feita (01:45): treino local do YOLO registrado (não adotado). F9 feita (02:05): `python -m pluma.rodar` + notebook 00. F10 e F11 (extras) feitas.
+`docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert). F6 feita (01:15): pipeline = SAM 2 vídeo + semente (detecção → cliques → opacidade), SR auto. F7 feita (01:20): direção com "inconclusivo", ressecção, azimute por projeção, precipitação. F8 feita (01:45): treino local do YOLO registrado (não adotado). F9 feita (02:05): `python -m pluma.rodar` + notebook 00. F10 e F11 (extras) feitas. F12 feita (02:15): relatório final, README, requisitos com status. **Noite concluída; nenhum push.**
 
 Antes da noite — próximo passo era: AGUARDAR instruções do usuário (projeto pausado em 23/11/2026; ver "Decisões pendentes (23/11/2026)" abaixo;
 a E3b só começa quando o usuário mandar). E4 e E5 feitas e commitadas (plano aprovado em 23/11/2026; commit ao fim de cada

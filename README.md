@@ -18,11 +18,11 @@ Trocar de método é uma linha da config (`segmentacao.modo`, `deteccao.detector
 
 | Pergunta do guia | Onde |
 |---|---|
-| 1. O detector funciona em condições diferentes? Confunde com nuvem/vapor? | `notebooks/04` (avaliação por condição + negativos) |
-| 2. A segmentação é consistente? | `notebooks/02` (IoU contra máscaras manuais; IoU entre quadros) |
+| 1. O detector funciona em condições diferentes? Confunde com nuvem/vapor? | `notebooks/05` (detectores em Moorburg × Joinville + negativos), `docs/RELATORIO_NOITE.md` |
+| 2. A segmentação é consistente? | `notebooks/02` (IoU contra referências; IoU entre quadros), `python -m pluma.referencias` |
 | 3. Como área, orientação e centroide variam entre quadros? | `notebooks/02`, parte A |
-| 4. A direção observada é compatível com o vento? | `notebooks/02`, parte B |
-| 5. A super-resolução ajuda sem criar erro? | `notebooks/03` |
+| 4. A direção observada é compatível com o vento? | `notebooks/02`, partes B/B2 (lado por trecho, ERA5, estações, azimute em graus) |
+| 5. A super-resolução ajuda sem criar erro? | `notebooks/03` + `experimentos/f3_superres*.py` (SwinIR × Real-ESRGAN × bicúbico) |
 
 ## Pipeline
 
@@ -42,9 +42,12 @@ flowchart LR
 ```
 notebooks/
   01_segmentacao_sam2_imagem.ipynb   estudo de prompts do SAM 2 em uma imagem (base do relatório)
-  02_pipeline_video_pluma.ipynb      PRINCIPAL: vídeo -> métricas aparentes -> vento -> modelo físico
-  03_super_resolucao.ipynb           SR com vs sem, vórtices, rastreabilidade (plugar o código da professora)
-  04_treino_yolo.ipynb               treino do detector, negativos e teste independente (precisa de GPU)
+  00_projeto_completo.ipynb          UM COMANDO: roda o projeto inteiro para a config (= python -m pluma.rodar)
+  02_pipeline_video_pluma.ipynb      pipeline: vídeo -> sementes/SAM 2 -> atributos -> movimento -> vento -> direção -> modelo
+  03_super_resolucao.ipynb           SR com vs sem (SwinIR; gancho para o código da professora), vórtices, rastreabilidade
+  04_treino_yolo.ipynb               treino do detector (local feito na CPU: experimentos/f8_treino_yolo.py), teste independente
+  05_comparacao_segmentacao.ipynb    comparação de segmentação e de detectores (referências, negativos)
+experimentos/                        scripts dos testes da noite (SR, detectores, Beer-Lambert, treino, K, direção)
   (00) notebook do Copernicus da professora: coloque aqui; ele gera o netCDF lido pelo 02
 src/pluma/                           pacote (vento, geometria, segmentação, métricas, difusão, fluxo, SR, registro)
 config/                              entradas de cada análise (demo.yaml, meu_video.yaml)

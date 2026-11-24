@@ -3,22 +3,36 @@
 Execução autônoma de `docs/tarefa_noturna.md`, aprovada pelo usuário ao iniciar a sessão (23/11/2026, 23:30).
 Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a última fase registrada é onde parou.
 
-## Andamento (atualizado ao fim de cada fase)
+## 1. Resumo em 10 linhas
 
-| Fase | Situação | Commit | Hora (Brasília) |
+1. **Um comando roda tudo:** `.venv/bin/python -m pluma.rodar config/meu_video.yaml` (ou `notebooks/00_projeto_completo.ipynb`): mede o que falta, roda o pipeline e escreve `results/execucao-*/relatorio.md`, respondendo o guia item por item.
+2. **Pipeline escolhido por teste:** SAM 2 em vídeo + semente automática (detecção → cliques, se houver → opacidade). O detector quadro a quadro ganhou por pouco no desenvolvimento (Moorburg), mas colapsou no teste (Joinville).
+3. **Super-resolução antes da detecção:** o SwinIR só ajuda com pluma pequena (23–35 px: IoU 0,86 × 0,72 do bicúbico). Com pluma grande não muda nada. O Real-ESRGAN inventa detalhe e foi rejeitado. Regra `auto`: SR se o lado menor da pluma < 64 px.
+4. **Detectores:** o seu workflow YOLO é o melhor em Moorburg (vapor branco: 0,935), mas todos falham em Joinville (fumaça cinza: ≤ 0,33) e confundem cúmulos com pluma. O **SAM 3 é inviável nesta máquina** (7 GB de RAM; morto ao carregar).
+5. **Opacidade (Beer-Lambert):** vale para fumaça escura (Joinville) e não para vapor branco (Moorburg). Detectado automaticamente. A SR conserva Σ τ (0,996–1,002). Serve como **semente sem cliques** (Joinville: IoU 0,51 de ponta a ponta, contra 0,81 com os seus cliques).
+6. **Direção:** agora só é afirmada com significância e com os dois estimadores concordando. Em Joinville a pergunta 4 dá **inconclusivo** (vento < 1 m/s, variável, quase na linha de visada). A frase "ERA5 erra a direção" foi corrigida.
+7. **Treino do YOLO (§4/§6)** feito com registro completo e divisão sem vazamento. Ele não generaliza (teste mAP50 0,14), porque os dados são de uma cena só, e não foi adotado.
+8. **Troca de vídeo testada:** Moorburg só com vídeo, câmera e rumo roda do início ao fim. Joinville precisa que você informe o topo da chaminé (a estimativa automática fica INCERTA e o relatório avisa); com isso, roda do início ao fim.
+9. **Extras:** K por perfis (validado em sintético; não se aplica aos dois vídeos) e mapa HTML (satélite Esri, "estimativa de modelo").
+10. **Conferir de manhã:** as 12 referências propostas de Moorburg, o rumo e a fonte de Moorburg, a ordem das sementes, a rotação da chave do CDS antes de publicar. **Nenhum push foi feito.**
+
+## 2. O que foi feito, fase por fase
+
+| Fase | Situação | Commit | Hora (Brasília, pelo commit) |
 |---|---|---|---|
-| F0 Preparação e requisitos do guia | feita: ambiente conferido, pytest 136 OK, DEMO K = 1,96, `docs/requisitos_guia.md` criado, definição de pluma na metodologia §0 | (ver git log) | 23:31 → 23:50 |
-| F1 Moorburg configurado | feita: fonte = chaminé (vapor branco), rumo 150,7° ± 4° por marco, `config/teste_moorburg.yaml`, vídeo inteiro estável, linha de base (pipeline atual, sem SR): semente automática por detecção aceita, máscara em 91/91 quadros, IoU com o anterior 0,93; parte B falha sem vento (resolver na F9) | (ver git log) | 23:50 → 00:10 |
-| F2 Referências e negativos | feita: 12 referências PROPOSTAS de Moorburg (SAM 2 com caixa + cliques automáticos a partir da máscara de contraste) + folha de revisão; 34 negativos (13 nuvem, 10 céu, 11 estrutura; Moorburg 18, Joinville 16); comando de recálculo | (ver git log) | 00:10 → 00:55 |
-| F3 Super-resolução antes da detecção | feita: SwinIR e Real-ESRGAN (pesos oficiais, `weights_only`), protocolo §5 em Moorburg; SR não muda a segmentação com pluma grande, ajuda (robustez) com pluma pequena; Real-ESRGAN rejeitado (inventa detalhe); `superres: auto` (SwinIR se lado menor < 64 px), `DetectorComSR`, notebook 03 sem placeholder | (ver git log) | 00:55 → 00:30 (o relógio da máquina marca 00:30; minhas estimativas de hora antes estavam adiantadas) |
-| F4 Detectores e segmentadores | feita: workflow YOLO do usuário, `chimney-pgkuy/1`, `smoke-detection-cp8ei/2` (+ SAM 2 na caixa), com e sem SwinIR, falsos positivos em 52 negativos; SAM 3 inviável (morto ao carregar com 3 GB) | (ver git log) | 00:32 → 00:50 |
-| F5 Beer-Lambert | feita: diagnóstico automático (vale em Joinville, não em Moorburg: vapor branco), conservação OK para bicúbico e SwinIR (0,996–1,002), semente por opacidade IoU 0,61 após o SAM 2 (limiar escolhido no teste: otimista) | (ver git log) | 00:50 → 01:00 |
-| F6 Escolha do pipeline | feita: critério declarado; C (detector por quadro) ganha no desenvolvimento por 0,025 mas colapsa no teste (0,142); fica A (SAM 2 em vídeo + semente detecção → opacidade → cliques), SR auto; Joinville sem cliques 0,516 (1º trecho bom, 2º falha); proteção contra o SAM 3 travar a máquina | (ver git log) | 01:00 → 01:15 |
-| F7 Direção e verificação | feita: lado só com significância + concordância (senão inconclusivo), calmaria também no ERA5, Δ cruzando 0/180 → inconclusivo, ressecção do rumo (Moorburg 150,6° ± 8,0°), azimute da pluma em graus por projeção (Moorburg ~129–138° se a chaminé está a 230–330 m), precipitação do ERA5, frase do ERA5 corrigida | (ver git log) | 01:12 → 01:20 |
-| F8 Treino do YOLO | feita: dataset por pseudo-rótulos, divisão gravada antes (sem vazamento, Δt ≥ 11 s), yolo11n do Hugging Face (sha256 conferido), CPU 15 épocas, registro completo; validação mAP50 0,645, teste Joinville 0,143 → não adotado | (ver git log) | 01:22 → 01:45 |
-| F9 Ponto de entrada único | feita: `python -m pluma.rodar <config>` + `notebooks/00_projeto_completo.ipynb`; config efetiva (trechos, fps, px escalados, topo estimado com conferência cruzada, SR auto), pipeline sem vento, relatório item por item, referências propostas, mapa; testes: DEMO ok, Moorburg mínimo ok do início ao fim, Joinville mínimo: topo INCERTO → para e explica; com só o topo informado: ver resultado | (ver git log) | 01:32 → 02:05 |
-| F10 K por perfis de opacidade (extra) | feita: método validado em pluma gaussiana (erro < 10%); DEMO não serve de teste (opacidade saturada no sintético); Joinville: não aplicável (pluma com empuxo) | (ver git log) | 01:45 → 01:55 |
-| F11 Mapa folium (extra) | feita: HTML estático, satélite Esri, câmera/cone/fonte/anéis/vento/setor 'estimativa de modelo'/calmaria/células ERA5; gerado pelo `pluma.rodar` | (ver git log) | 01:50 → 01:58 |
+| F0 Preparação e requisitos do guia | feita: ambiente conferido, pytest 136 OK, DEMO K = 1,96, `docs/requisitos_guia.md` criado, definição de pluma na metodologia §0 | `25083de` | 23:31 → 23:35 |
+| F1 Moorburg configurado | feita: fonte = chaminé (vapor branco), rumo 150,7° ± 4° por marco, `config/teste_moorburg.yaml`, vídeo inteiro estável, linha de base (pipeline atual, sem SR): semente automática por detecção aceita, máscara em 91/91 quadros, IoU com o anterior 0,93; parte B falha sem vento (resolver na F9) | `db98639` | 23:35 → 00:03 |
+| F2 Referências e negativos | feita: 12 referências PROPOSTAS de Moorburg (SAM 2 com caixa + cliques automáticos a partir da máscara de contraste) + folha de revisão; 34 negativos (13 nuvem, 10 céu, 11 estrutura; Moorburg 18, Joinville 16); comando de recálculo | `88e46e4` | 00:03 → 00:11 |
+| F3 Super-resolução antes da detecção | feita: SwinIR e Real-ESRGAN (pesos oficiais, `weights_only`), protocolo §5 em Moorburg; SR não muda a segmentação com pluma grande, ajuda (robustez) com pluma pequena; Real-ESRGAN rejeitado (inventa detalhe); `superres: auto` (SwinIR se lado menor < 64 px), `DetectorComSR`, notebook 03 sem placeholder | `2a33b4a` | 00:11 → 00:30 |
+| F4 Detectores e segmentadores | feita: workflow YOLO do usuário, `chimney-pgkuy/1`, `smoke-detection-cp8ei/2` (+ SAM 2 na caixa), com e sem SwinIR, falsos positivos em 52 negativos; SAM 3 inviável (morto ao carregar com 3 GB) | `71daaa5` | 00:30 → 00:51 |
+| F5 Beer-Lambert | feita: diagnóstico automático (vale em Joinville, não em Moorburg: vapor branco), conservação OK para bicúbico e SwinIR (0,996–1,002), semente por opacidade IoU 0,61 após o SAM 2 (limiar escolhido no teste: otimista) | `de78ba5` | 00:51 → 00:59 |
+| F6 Escolha do pipeline | feita: critério declarado; C (detector por quadro) ganha no desenvolvimento por 0,025 mas colapsa no teste (0,142); fica A (SAM 2 em vídeo + semente detecção → opacidade → cliques), SR auto; Joinville sem cliques 0,516 (1º trecho bom, 2º falha); proteção contra o SAM 3 travar a máquina | `34faec8` | 00:59 → 01:12 |
+| F7 Direção e verificação | feita: lado só com significância + concordância (senão inconclusivo), calmaria também no ERA5, Δ cruzando 0/180 → inconclusivo, ressecção do rumo (Moorburg 150,6° ± 8,0°), azimute da pluma em graus por projeção (Moorburg ~129–138° se a chaminé está a 230–330 m), precipitação do ERA5, frase do ERA5 corrigida | `76c7c7b` | 01:12 → 01:19 |
+| F8 Treino do YOLO | feita: dataset por pseudo-rótulos, divisão gravada antes (sem vazamento, Δt ≥ 11 s), yolo11n do Hugging Face (sha256 conferido), CPU 15 épocas, registro completo; validação mAP50 0,645, teste Joinville 0,143 → não adotado | `5830c4c` | 01:19 → 01:31 |
+| F9 Ponto de entrada único | feita: `python -m pluma.rodar <config>` + `notebooks/00_projeto_completo.ipynb`; config efetiva (trechos, fps, px escalados, topo estimado com conferência cruzada, SR auto), pipeline sem vento, relatório item por item, referências propostas, mapa; testes: DEMO ok, Moorburg mínimo ok do início ao fim, Joinville mínimo: topo INCERTO → para e explica; com só o topo informado: ver resultado | `b5a184c` | 01:31 → 02:05 |
+| F10 K por perfis de opacidade (extra) | feita: método validado em pluma gaussiana (erro < 10%); DEMO não serve de teste (opacidade saturada no sintético); Joinville: não aplicável (pluma com empuxo) | `b5a184c` | (junto com a F9) |
+| F11 Mapa folium (extra) | feita: HTML estático, satélite Esri, câmera/cone/fonte/anéis/vento/setor 'estimativa de modelo'/calmaria/células ERA5; gerado pelo `pluma.rodar` | `b5a184c` | (junto com a F9) |
+| F12 Documentação e relatório | feita: este relatório (10 seções), README (5 passos), metodologia, requisitos, plano | (ver git log) | 02:05 → |
 
 ## 3. Resultados (preenchido ao longo da noite)
 
@@ -214,3 +228,84 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 - **Sobrescrevi sem querer `src/pluma/superres.py` do beta** (F3) ao criar o módulo de SR: o arquivo já existia. Restaurei
   o conteúdo original do git e acrescentei o código novo no fim; os testes antigos de SR (`test_metrics_flow_superres.py`,
   `test_escopo_professora.py`, 14) passam. Conferi que nenhum outro arquivo criado na noite existia antes.
+- **Joinville com config mínima parava sem explicar.** A estimativa automática do topo da chaminé falha nesse vídeo e
+  nenhuma semente era aceita. Agora há conferência cruzada por um 2º método (forma × movimento): quando discordam, o
+  relatório marca **INCERTO** e diz o que preencher. Com só o topo informado, Joinville roda do início ao fim.
+- **Notebook 02 quebrava sem vento** (vídeo sem data, como Moorburg) **e sem detector** (sem chave). Agora sai "não
+  calculado: falta X" e o resto roda.
+- **Dois erros de método meus, achados por teste e corrigidos:**
+  - K por perfis com limiar global subestimava σ² pela metade; passou a limiar por faixa.
+  - `pluma.rodar` não gerava o mapa quando chamado como comando (bloco `__main__` antes da função). O mapa da execução de
+    Joinville foi gerado depois.
+- **Ordem das sementes:** a opacidade antes dos cliques faria o caso principal de Joinville perder os seus cliques (0,81
+  → 0,51). Passou para depois dos cliques.
+
+### Não resolvidos ou limitações normais do projeto
+- **SAM 3 inviável**: 3,4 GB de pesos numa máquina de 7 GB com ~3 GB livres. Não há como reduzir a entrada, porque o que
+  estoura é o modelo. Normal para o hardware; precisaria de ≥ 8 GB livres ou GPU (Colab).
+- **Topo da chaminé automático** falha com fumaça cinza sobre céu cinza, árvores perto e câmera na mão (Joinville). É
+  limitação do método. O relatório avisa e pede o campo; com câmera parada e fundo limpo (o recomendado), funciona (Moorburg, erro de 6 px).
+- **2º trecho de Joinville sem cliques**: a semente por opacidade pega só o núcleo escuro e a propagação fica pequena (IoU
+  ~0,2). Com cliques, 0,96. Limitação da semente automática em pluma difusa com zoom.
+- **Detectores em fumaça cinza contra céu cinza**: todos falham (≤ 0,33). Um detector útil exige dados variados e
+  rotulados (vários vídeos); o treino local com uma cena não generaliza. Normal com os dados disponíveis.
+- **Referências de Moorburg são propostas, feitas com o SAM** (viés a favor do SAM) e ainda não revisadas: todo número de
+  Moorburg é **provisório**.
+- **Moorburg sem data/hora**: sem ERA5, sem comparação com o vento. Não se infere a data pelo vento (seria circular).
+- **Posição da chaminé de Moorburg não medida** (o OSM não tem a chaminé da usina desativada): a direção da pluma em graus
+  depende da distância suposta (~129–138° a 230–330 m; ~96° a 1 km).
+- **Pergunta 4 inconclusiva em Joinville**: vento < 1 m/s, variável e quase na linha de visada (Δ = −25° ± 2×128°). Não
+  é falha: é o que os dados permitem dizer.
+- **ERA5**: grade de ~28 km e horária. Não descreve o microambiente (as estações a 10–31 km mostram vento local diferente).
+- **K**: o modelo de pluma esbelta não se aplica a Joinville (vento fraco, pluma vertical), e o K por perfis também não
+  (pluma com empuxo). Só o DEMO tem K (1,96 contra 2,0 de verdade).
+- **Disco**: já começou abaixo do limite de 15 GB (8,8 GB). Fiquei em ~8,5 GB, gerando só arquivos pequenos.
+
+## 7. O que você deve VERIFICAR
+1. **As 12 referências propostas de Moorburg** (`data/referencia/moorburg/folha_revisao.png`; comece pelo quadro 1920).
+   Corrija com `anotacao.abrir(...)` e recalcule: `.venv/bin/python -m pluma.referencias
+   results/pluma-20261124T024150Z/deteccoes.csv data/referencia/moorburg`. As referências do teste de config mínima ficaram
+   em `data/referencia/moorburg_2017_commons/` (8 propostas, outra amostragem).
+2. **Rumo e fonte de Moorburg** (`config/teste_moorburg.yaml`, hipóteses): torre 490 do OSM como marco (150,6° ± 8°);
+   chaminé estimada a ~330 m no rumo ~169°, não medida. Se souber a posição real da chaminé, preencha `chamine.lat/lon`.
+3. **Topo estimado** nas execuções do comando único (`results/execucao-*/topo_estimado.png`).
+4. **Pacotes instalados na noite** (`requirements.txt`): `spandrel`, `folium` e os que o ultralytics instalou sozinho
+   (`timm`, `huggingface_hub`, `hf-xet`, `httpx2`, `httpcore2`, `truststore`). Conferi metadados e cadeia de dependências.
+5. **Pesos novos em `modelos/`** (fora do git): SwinIR, Real-ESRGAN e yolo11n, com SHA-256 em `superres.PESOS` e no registro.
+6. **Antes de publicar**: apague a chave de `config/chaves.py` e gere uma nova no CDS (regra do CLAUDE.md); `.claude/` não
+   foi versionado.
+
+## 8. O que você talvez queira MUDAR
+- **Ordem das sementes** (`segmentacao.sementes`): hoje `sam3_texto → deteccao → cliques → opacidade`. A sua regra antiga
+  era "automático antes de cliques"; deixei os cliques antes da opacidade para não perder os seus cliques de Joinville.
+- **Estimador de velocidade** (Farnebäck × Lucas-Kanade): continua o Farnebäck, como você pediu. O LK acertou mais no DEMO
+  (−1,6% × −6,2%).
+- **Limiar da SR** (`superres.limiar_pluma_px: 64`): fica entre 35 px (ajudou) e ~110 px (não mudou). A fronteira
+  exata não foi medida.
+- **Limiar de τ da semente por opacidade** (`segmentacao.semente_tau_min: 0,25`): escolhido em Joinville (otimista).
+- **Detector padrão**: o seu workflow (confunde cúmulos). Os modelos públicos testados não são melhores.
+- **Detector quadro a quadro** (`segmentacao.modo: quadro`) foi melhor em Moorburg (vapor branco, céu limpo). Para vídeos
+  desse tipo pode valer a troca.
+
+## 9. Como usar com o vídeo final
+1. Copie o vídeo para `data/` e preencha `config/meu_video.yaml` (o cabeçalho explica cada campo).
+   - **Mínimo:** `video.arquivo`, `camera.lat`, `camera.lon`, `camera.azimute_graus` (+ `azimute_referencia`).
+   - **Recomendado:** `metadados.data_hora_local` + `fuso` (ERA5), `chamine.lat`/`lon` (escala em metros e direção em
+     graus), `chamine.topo_m` e `camera.focal_equiv_mm`.
+2. Grave com a **câmera parada** (recomendação do projeto) e com a chaminé visível.
+3. Rode `.venv/bin/python -m pluma.rodar config/meu_video.yaml` (ou `notebooks/00_projeto_completo.ipynb`).
+4. Abra `results/execucao-<data>/relatorio.md`, `topo_estimado.png` e `mapa.html`. Se o topo sair INCERTO ou errado,
+   preencha `chamine.topo_xy_px` e rode de novo.
+5. Revise as referências propostas (`folha_revisao.png`) e recalcule o IoU com o comando do relatório (guia §3.1).
+
+## 10. Conferência final de `docs/requisitos_guia.md`
+Ver a tabela completa no arquivo. Resumo por seção (status ao fim da noite):
+- §1 Objetivo: detectar (PARCIAL: depende do contraste; falha em fumaça cinza), segmentar/atributos OK, acompanhar OK,
+  associar a coordenadas/meteorologia OK, comparar com o vento OK (inconclusivo em Joinville), cenários diferentes OK,
+  definição de pluma OK.
+- §2 Perguntas: 1 OK, 2 PARCIAL (referências de Moorburg a revisar), 3 OK, 4 OK (inconclusiva), 5 PARCIAL (respondida no
+  desenvolvimento; no teste sem efeito porque a pluma é grande), independência PARCIAL (Joinville não é totalmente
+  independente para o pipeline escolhido; falta o vídeo do aluno).
+- §3 Dados: OK, exceto a validação com o vídeo do aluno (PARCIAL: pronta, falta o vídeo).
+- §4 Divisão: OK. §5 Pré-processamento/SR: OK. §6 Treino do YOLO: OK (não adotado). §7 Segmentação/atributos: OK.
+  §8 Temporal: OK. §9 ERA5: OK. §10 Reprodutibilidade: OK.
