@@ -399,3 +399,118 @@ resultado de `T045853Z`. Direção × vento: inconclusiva em todas (vento ERA5 0
 Arquivos: `etapa_a.csv/json`, `etapa_b.csv/json`, `etapa_c.json`, `grade_i_Moorburg.png`, `grade_i_Joinville.png`,
 `lado_a_lado_Moorburg.mp4`, `lado_a_lado_Joinville.mp4` (esquerda: atual, vermelho; direita: semente SAM 3, azul),
 `piores_Moorburg.png`, `piores_Joinville.png`, `tmp_*.yaml`, logs `etapa_*.log` — todos em `results/sam3_teste/`.
+
+## Validação da direção (24/11/2026, tarde e noite): `pluma.rodar` calcula para onde a fumaça vai
+
+Objetivo: trocar só o vídeo e os dados e ter o resultado certo, sem ação manual. A detecção não mudou. O método está na
+metodologia §2d. Commits: `b9ae417` (item 1, saída a–d), `2f1184d` (item 5, conferência das entradas), `154981b`
+(item 4, teste C), `ecdadba` e `830f758` (linha de visada), `dd0f837` (item 2, teste A), `299c075` (item 3, teste B),
+`dc57a19` e o commit desta seção (item 6).
+
+### O que o comando entrega
+- **Saída (relatório, seção 5; vídeo, linha amarela; mapa, seta e leque)**: sempre a melhor estimativa ± 1σ, ou
+  "inconclusivo" com o motivo e o que fazer no próximo vídeo:
+  - (a) na imagem: esquerda/direita, subindo/descendo;
+  - (b) em relação à câmera: lado da visada e afastando/aproximando;
+  - (c) azimute verdadeiro e cardeal (ex.: "106° ± 22°, ESE");
+  - (d) alcance em metros, com a seta a partir da chaminé.
+- **O que faltou para (b)–(d)** sai na tabela "O que não foi calculado". A altura e a inclinação da câmera saem pela base
+  da chaminé quando ela aparece (detectada sozinha); senão por `topo_m`, por `camera.inclinacao_graus` ou pela hipótese
+  0° ± 5°. O método usado é dito no relatório.
+- **Conferência antes de rodar** (`pluma.conferir`): uma mensagem só, com erros (param) e avisos (vão para o relatório).
+  Cobre formatos, lat/lon trocadas ou com sinal errado, rumo magnético × verdadeiro, fuso, data, vídeo ilegível,
+  metadados × vídeo real e tamanhos implícitos. `config/meu_video.yaml` tem a lista final de campos e as 4 dicas de gravação.
+
+### Teste A: vídeo de Moorburg com a geometria de Joinville, sem data/hora (`results/direcao_teste_a_final/`)
+- Roda do início ao fim, sem erro de célula. Sem data/hora: o ERA5 e a verificação com o vento aparecem em "não calculado".
+- **Aviso correto no relatório**: "INCONSISTÊNCIA entre os metadados e o vídeo (resolução declarada 480x848 × real
+  1920x1080; orientação declarada vertical × real horizontal)".
+- Os tamanhos implícitos não acusam nada: chaminé de 28 m e topo de 2,9 m a 63 m são plausíveis. Como a altura real da
+  chaminé de Joinville é desconhecida, não dá para provar a troca pelo tamanho; o aviso que pega é o dos metadados.
+- Direção:
+  - (a) esquerda, descendo;
+  - (b) esquerda da visada, profundidade inconclusiva;
+  - (c) **322° ± 30°, NO**;
+  - (d) ~71 m.
+  É coerente com a geometria dada: câmera olhando para NNE (rumo da chaminé), fumaça à esquerda, portanto NO. O mapa
+  tem a seta a 322° com 71 m a partir da chaminé.
+
+### Teste B: Moorburg com a geometria real (`results/direcao_teste_b_final/`)
+- Câmera em 53,49243 N 9,946017 E, eixo 150,7° (SSE). Chaminé sem posição medida: `distancia_faixa_m` [230, 1000].
+  Base estimada sozinha em (1477, ~913) px, 6 de 6 quadros.
+- **106° ± 22°, ESE** (IC95 64°–144°): lado esquerdo da visada (100%), ψ = −64° ± 20°.
+- **Coerente com a imagem**: fumaça indo para a esquerda numa câmera que olha para SSE é fumaça indo para leste.
+- O azimute **não depende da distância**: com topo e base no quadro, a cena toda escala com D. Mudam o alcance e a
+  altura implícita da chaminé:
+
+| distância (m) | azimute | alcance (m) | altura implícita (m) |
+|---|---|---|---|
+| 230 | 106° ± 22°, ESE | 206 | 85 |
+| 332 | 106° ± 22°, ESE | 298 | 123 |
+| 480 | 106° ± 22°, ESE | 432 | 178 |
+| 693 | 106° ± 22°, ESE | 624 | 257 |
+| 1000 | 106° ± 22°, ESE | 898 | 371 |
+
+- Mapa conferido: chaminé estimada a ~480 m no rumo 170°, linha tracejada das posições possíveis (230–1000 m), seta a
+  106° com ~459 m e leque de ±22°.
+
+### Teste C: verdade conhecida, cenas 3D sintéticas (`results/direcao_teste_c_final2/`, `tests/test_direcao_3d.py`)
+Cenas (`pluma.synthetic.Cena3D`):
+- câmera a 400 m da chaminé de 80 m, eixo 30°, chaminé 8° à direita, inclinação 6°, HFOV 60°, 960x540, 20 s;
+- vento conhecido; puffs com subida Δz = s^(2/3) (máx. 45 m) e textura que anda com o vento;
+- chão e chaminé desenhados.
+
+Ponta a ponta: vídeo → `python -m pluma.rodar` (detector `fundo` + SAM 2 em vídeo + sementes), com câmera e chaminé por
+lat/lon (±5 m), rumo, HFOV, topo, data/hora e vento manual; base estimada pelo comando. Os mesmos 10 casos estão no pytest
+(estimador sobre as máscaras verdadeiras, com e sem base). Critério: **nunca uma resposta confiante e errada**: azimute
+decidido só com a verdade dentro de 2σ, e lado decidido só se for o lado certo.
+
+| caso | ψ verdade | vento (para) | (c) azimute | erro | IC95 contém? | (b) lado | (b) profundidade | (a) imagem | alcance (m) |
+|---|---|---|---|---|---|---|---|---|---|
+| perpendicular, direita | +90° | 128° | 148° ± 44°, SSE | +20° | sim | direita ✔ | inconclusivo | direita, subindo ✔✔ | 83 |
+| perpendicular, esquerda | −90° | 308° | 297° ± 25°, ONO | −11° | sim | esquerda ✔ | inconclusivo | esquerda, subindo ✔✔ | 265 |
+| oblíquo afastando, dir. | +45° | 83° | 119° ± 29°, ESE | +36° | sim | direita ✔ | inconclusivo | direita, subindo ✔✔ | 211 |
+| oblíquo afastando, esq. | −45° | 353° | 322° ± 30°, NO | −31° | sim | esquerda ✔ | inconclusivo | esquerda, — ✔ | 215 |
+| oblíquo aproximando, dir. | +135° | 173° | 159° ± 38°, SSE | −14° | sim | direita ✔ | inconclusivo | direita, subindo ✔✔ | 171 |
+| oblíquo aproximando, esq. | −135° | 263° | 282° ± 27°, ONO | +19° | sim | esquerda ✔ | inconclusivo | esquerda, subindo ✔✔ | 259 |
+| linha de visada, afastando | +3° | 41° | inconclusivo: 38° NE ou 218° SO | (38°: −3°) | — | na linha de visada ✔ | inconclusivo | direita, — ✔ | — |
+| linha de visada, aproximando | +177° | 215° | inconclusivo: 38° NE ou 218° SO | (218°: +3°) | — | na linha de visada ✔ | inconclusivo | —, subindo ✔ | — |
+| deriva 1,5° + ruído na máscara | +60° | 98° | 134° ± 29°, SE | +36° | sim | direita ✔ | inconclusivo | direita, subindo ✔✔ | 165 |
+| rumo MAGNÉTICO (WMM −21,9°) | −70° | 328° | 319° ± 21°, NO | −9° | sim | esquerda ✔ | inconclusivo | esquerda, subindo ✔✔ | 329 |
+
+**Respostas confiantes e erradas: 0.** Altura implícita 79–81 m (verdade 80 m) e inclinação +5,9° (verdade 6,0°) pela
+base estimada. Vento × vídeo "compatível" nos 8 casos decididos.
+
+Pytest (estimador): 25 testes. Eles cobrem:
+- os 9 casos com base e 5 sem base (inclinação suposta);
+- a linha de visada com os dois candidatos;
+- o rumo magnético: tratar o magnético como verdadeiro desloca o resultado pela declinação inteira;
+- a pluma abaixo do horizonte, que dá INCONSISTÊNCIA;
+- o conflito fluxo × forma, poucos quadros, a tabela por distância e a base detectada ou recusada.
+
+`tests/test_conferir.py` tem mais 7 testes.
+
+### Erros encontrados e corrigidos durante a validação
+1. **Linha de visada, afastando: confiante e errado.** Saía 120° ± 40° (ESE) com verdade 41° (NE); IC95 46°–185°. A
+   pluma vista de costas é curta e larga, e o "ponto mais distante" passava a ser a largura dela. Correção: se o
+   comprimento aparente da parte distante é < 4,5× a largura, a resposta é "na linha de visada", azimute inconclusivo
+   com os dois candidatos e sem alcance. Medido: linha de visada 2,2–3,7 (com a máscara do SAM 2); demais ≥ 5,4;
+   Moorburg 9,5. A folga é pequena. Se errar, o erro cai para o lado seguro (inconclusivo).
+2. **σ máximo do azimute: 60° → 45°.** Na 1ª rodada, "140° ± 57°" com verdade 41° não ajudava ninguém.
+3. **Profundidade sempre inconclusiva** nos casos sintéticos: subir × vir na direção da câmera não se separam com uma
+   câmera só, e a faixa de β (0–30°) cobre os dois. Isso é correto, não um erro; o lado (b) e o azimute (c) saem mesmo assim.
+4. **Viés para a perpendicular**: oblíquos afastando-se saem 31–36° puxados para ψ = ±90° (dentro de 2σ). Fica como
+   limitação documentada (metodologia §2d). Melhoraria com mais informação sobre a subida (por exemplo, `topo_m` e um
+   modelo de subida), não com outro limite.
+5. **Fumaça sintética sem textura**: o fluxo óptico media ~0,2 px/s contra ~10 reais. Foi adicionada textura que anda
+   com o vento (sub-manchas com pesos lognormais).
+6. **Harness do teste C**: o detector `fundo` tira o fundo pela mediana dos quadros. Com vento constante, a pluma junto
+   da chaminé entra no fundo e 2 casos ficavam sem semente. Nas configs sintéticas, `semente_cobertura_min` = 0,05; a
+   detecção não mudou.
+7. **Célula 24 do notebook 02 (IoU contra referências) quebrava em Moorburg**: `f*.png` pegava `f000120_contraste.png`.
+   Agora só entram `f<quadro>.png`.
+
+### Não corrigido (decisão do usuário)
+- **Detector `fundo` + super-resolução ligada** dá erro de forma (o fundo fica na resolução original). É uma falha
+  antiga da detecção, que não foi mexida: `pluma.conferir` avisa e as configs sintéticas usam `superres.modo: nunca`.
+  O `fundo` só é usado no DEMO e nos testes.

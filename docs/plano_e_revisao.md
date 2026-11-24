@@ -47,6 +47,17 @@ atualize a seção "Estado" ao fim de cada etapa.
   (c) pergunta 5 com a decisão corrigida da SR e o tamanho medido; `rodar.refazer_relatorio(pasta)` regenera o relatório de
   uma execução já feita. Nova execução de Joinville: results/execucao-20261124T110501Z.
 
+**Tarefa "direção da fumaça correta no comando único" (24/11/2026, tarde e noite; Joinville de lado) — FEITA.**
+- [x] 1 Saída (a)–(d) com margem de erro em relatório, vídeo e mapa (`pluma.direcao.estimar_direcao`, metodologia §2d);
+  altura e inclinação pela base detectada sozinha (`chamine.base_xy_px` opcional), por topo_m ou pela hipótese 0° ± 5°.
+- [x] 2 Teste A (`config/teste_direcao_moorburg_em_joinville.yaml`): roda inteiro; avisa a INCONSISTÊNCIA metadados × vídeo.
+- [x] 3 Teste B (Moorburg, faixa 230–1000 m): 106° ± 22°, ESE, igual em todas as distâncias; coerente com a imagem.
+- [x] 4 Teste C (10 cenas 3D com verdade; inclui deriva + ruído e rumo magnético): 0 respostas confiantes e erradas
+  no ponta a ponta e no pytest; linha de visada = inconclusivo com os dois candidatos.
+- [x] 5 Conferência de todas as entradas antes de rodar (`pluma.conferir`); `config/meu_video.yaml` com os campos e as 4 dicas.
+- [x] 6 docs/RELATORIO_NOITE.md "Validação da direção", requisitos_guia, metodologia §2d.
+- Pendente (decisão do usuário): corrigir a falha antiga detector `fundo` + SR; adotar ou não o SAM 3 como semente.
+
 **Noite 23→24/11/2026: execução autônoma de `docs/tarefa_noturna.md` (aprovada pelo usuário).** Andamento fase a fase em
 `docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert). F6 feita (01:15): pipeline = SAM 2 vídeo + semente (detecção → cliques → opacidade), SR auto. F7 feita (01:20): direção com "inconclusivo", ressecção, azimute por projeção, precipitação. F8 feita (01:45): treino local do YOLO registrado (não adotado). F9 feita (02:05): `python -m pluma.rodar` + notebook 00. F10 e F11 (extras) feitas. F12 feita (02:15): relatório final, README, requisitos com status. **Noite concluída; nenhum push.**
 
