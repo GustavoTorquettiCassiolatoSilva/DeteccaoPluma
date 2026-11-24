@@ -44,8 +44,8 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 
 | Exigência | Onde | Status | Fase |
 |---|---|---|---|
-| Treino/validação/teste definidos ANTES de ajustar | notebook 04 (estrutura) | FALTA: sem treino registrado | F8 |
-| Agrupar por sequência, local, data | notebook 04 (texto) | FALTA | F8 |
+| Treino/validação/teste definidos ANTES de ajustar | `split.json` gravado antes do treino (`experimentos/f8_treino_yolo.py`); escolhas de método em Moorburg (desenv.) e teste em Joinville | OK | F8 |
+| Agrupar por sequência, local, data | blocos de tempo com intervalo excluído + vídeo/local diferente no teste; `dataset_yolo.conferir_vazamento` | OK | F8 |
 
 ## §5 Pré-processamento e super-resolução
 
@@ -62,10 +62,10 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 
 | Exigência | Onde | Status | Fase |
 |---|---|---|---|
-| Treinar um YOLO para a classe pluma | workflow Roboflow (treinado fora do projeto; sem registro aqui) | FALTA (registro local) | F8 |
-| Registrar versão do modelo e do código, resolução, épocas, sementes, aumentos | notebook 04 (estrutura) | FALTA | F8 |
-| Aumentos plausíveis | — | FALTA | F8 |
-| Examinar imagens com anotações e predições | — | FALTA | F8 |
+| Treinar um YOLO para a classe pluma | treino local yolo11n (pseudo-rótulos) em results/treino/; workflow Roboflow do usuário (sem registro de treino no projeto) | OK (o local não generaliza: não adotado) | F8 |
+| Registrar versão do modelo e do código, resolução, épocas, sementes, aumentos | `results/registro.jsonl` (run treino-20261124T042151Z): base + sha256, ultralytics, commit, hiperparâmetros, pesos + sha256 | OK | F8 |
+| Aumentos plausíveis | brilho/saturação moderados, translação, escala, espelho horizontal; sem inversão vertical nem mosaico | OK | F8 |
+| Examinar imagens com anotações e predições | `anotacoes_x_predicoes.png` (teste e validação) | OK | F8 |
 
 ## §7 Segmentação e caracterização visual
 
@@ -105,5 +105,5 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 | Exigência | Onde | Status | Fase |
 |---|---|---|---|
 | Registro de experimentos (dados, divisão, transformações, config, métricas, figuras, decisões) | `registry.log_run` → `results/registro.jsonl`; `docs/registro_experimentos.md` | OK | — |
-| Pesos e previsões com identificador de versão | cache por hash (máscaras); sha256 dos pesos no registro do treino | PARCIAL: pesos do treino pendentes | F8 |
+| Pesos e previsões com identificador de versão | cache por hash (máscaras); sha256 dos pesos (SR, YOLO base e treinado) no registro | OK | F8 |
 | Repetir preparação, inferência e análise com os mesmos parâmetros | config + hash + commit no registro | OK | — |
