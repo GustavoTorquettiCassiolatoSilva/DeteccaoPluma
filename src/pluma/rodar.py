@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from . import config as cfgmod, paths
+from . import config as cfgmod, direcao as dr, paths
 
 REF_PX = 848     # maior lado do vídeo em que os parâmetros em pixels foram ajustados (Joinville, 480x848)
 CHAVES_PX = [("segmentacao", "semente_raio_px"), ("plumas", "raio_assoc_px"), ("plumas", "dist_max_px"),
@@ -144,6 +144,40 @@ def preparar(caminho, saida=None, detector=True):
             raw["chamine"]["topo_xy_px"] = [round(float(xy[0]), 1), round(float(xy[1]), 1)]
             dec["decisoes"].append(f"topo da chaminé ESTIMADO em {raw['chamine']['topo_xy_px']} ({info.get('metodo')}; fontes {info.get('fontes')}): "
                                    f"CONFERIR em topo_estimado.png")
+        # 4b. base da chaminé (pé): pela linha do chão sob o topo, se visível (votação nos 6 quadros do 1º trecho)
+        topo_ef = (raw.get("chamine") or {}).get("topo_xy_px") if not raw.get("chamines") else None
+        if topo_ef is not None and (raw.get("chamine") or {}).get("base_xy_px") is None:
+            from . import fonte_auto as fa_
+
+            t0, t1 = trechos[0]["t0_s"], min(trechos[0]["t1_s"], trechos[0]["t0_s"] + 4.0)
+            frb = [vid.read_frame(video, int(round((t0 + k * (t1 - t0) / 5) * fps))) for k in range(6)]
+            res_b = [fa_.estimar_base(fr_, topo_ef) for fr_ in frb]
+            ok_b = [b for b, _ in res_b if b is not None]
+            base = None
+            if len(ok_b) >= 4 and np.ptp([b[1] for b in ok_b]) <= 0.03 * H:
+                base = [round(float(np.median([b[0] for b in ok_b])), 1), round(float(np.median([b[1] for b in ok_b])), 1)]
+                raw["chamine"]["base_xy_px"] = base
+                dec["decisoes"].append(f"base da chaminé ESTIMADA em {base} (linha do chão sob o topo, {len(ok_b)}/6 quadros): "
+                                       "CONFERIR em base_estimada.png; a inclinação da câmera sai dela")
+            else:
+                motivos = sorted({i.get("motivo") for b, i in res_b if b is None})
+                dec["decisoes"].append(f"base da chaminé NÃO estimada ({len(ok_b)}/6 quadros; {'; '.join(m for m in motivos if m)}): "
+                                       "inclinação da câmera pela hipótese 0° ± 5° (ou chamine.topo_m / camera.inclinacao_graus)")
+            fa_.figura_base(frb[0], topo_ef, base, res_b[0][1] if base is None else dict(), pasta / "base_estimada.png")
+        # 4c. declinação magnética pelo WMM quando o rumo é magnético e a declinação não foi dada
+        cam_r = raw.get("camera") or {}
+        az_txt = cam_r.get("azimute_graus")
+        if az_txt not in (None, "rumo_chamine") and cam_r.get("declinacao_graus") is None and cam_r.get("lat") is not None:
+            from .geometry import magnetic_declination, parse_azimuth
+
+            ref = parse_azimuth(az_txt)[1] or cam_r.get("azimute_referencia") or cfgmod.PADRAO["camera"]["azimute_referencia"]
+            if ref == "magnetico":
+                quando = cfg["metadados"]["data_hora_local"] or datetime.now()
+                dcl = magnetic_declination(float(cam_r["lat"]), float(cam_r["lon"]), quando)
+                _set(raw, "camera", "declinacao_graus", round(dcl, 2))
+                dec["decisoes"].append(f"declinação magnética = {dcl:+.2f}° (WMM2025 em {quando:%Y-%m-%d}"
+                                       + ("" if cfg["metadados"]["data_hora_local"] else ", data de hoje: o vídeo não tem data; muda ~0,1°/ano")
+                                       + "): o rumo da bússola foi convertido para norte verdadeiro")
         # 5. super-resolução (auto -> sempre/nunca): o tamanho da pluma é medido SEMPRE (com ou sem topo dado)
         if cfg["superres"]["modo"] == "auto":
             from . import fonte_auto as fa_
@@ -281,6 +315,7 @@ def _arquivos_principais(pasta, out):
              ("Vídeo de saída reduzido (GIF)", out / "saida_sobreposicao.gif" if out else None),
              ("Mapa (HTML; abrir no navegador)", Path(pasta) / "mapa.html"),
              ("Topo da chaminé estimado (conferir)", Path(pasta) / "topo_estimado.png"),
+             ("Base da chaminé estimada (conferir)", Path(pasta) / "base_estimada.png"),
              ("CSV: detecções/máscaras por quadro", out / "deteccoes.csv" if out else None),
              ("CSV: atributos aparentes (área, largura, altura, centroide, orientação, IoU entre quadros)", out / "atributos_aparentes.csv" if out else None),
              ("CSV: fluxo óptico por par", out / "fluxo_optico.csv" if out else None),
@@ -320,14 +355,12 @@ def _faltas(cfg, R, dec):
             falta.append("camera.hfov_graus ou camera.focal_equiv_mm")
         f.append(("medidas em metros (área em m², largura/altura em m, velocidade em m/s) e parte C",
                   "sem escala m/px calibrada (resultados só em pixels)", " + ".join(falta) or "chamine.altura_m + chamine.altura_px (escala pela altura da chaminé)"))
-    az = (R.get("direcao_pluma") or {})
-    if not az.get("azimute_video"):
-        falta = az.get("azimute_falta") or [n for n, v in (("azimute da câmera", cam["azimute_graus"]),
-                                                          ("distância câmera-chaminé (lat/lon da chaminé)", ch["lat"]),
-                                                          ("altura do topo da chaminé (chamine.topo_m)", ch["topo_m"]),
-                                                          ("campo de visão", cam["hfov_graus"] or cam["focal_equiv_mm"])) if not v]
-        f.append(("azimute da pluma em graus pelo vídeo", "falta " + "; ".join(falta) if falta else "não calculado (ver notebook)",
-                  "; ".join(PREENCHER.get(x, x) for x in falta) or "—"))
+    est = (R.get("direcao_pluma") or {}).get("estimativa") or {}
+    for nome, campo, efeito in est.get("faltas") or []:
+        f.append((f"direção da fumaça: {efeito}", f"falta {nome}", campo))
+    az = est.get("azimute") or {}
+    if est and not az.get("decidido") and az.get("motivo") and not str(az.get("motivo")).startswith("falta"):
+        f.append(("direção da fumaça em graus (c)", "inconclusivo: " + str(az["motivo"]), "nada a preencher: " + str(az.get("sugestao") or "ver relatório")))
     md = R.get("modelo_difusao") or {}
     if not md.get("aplicado"):
         f.append(("modelo de advecção-difusão (K, área prevista)", "; ".join(md.get("motivos", [])) or "não aplicado",
@@ -404,11 +437,22 @@ def relatorio(efetiva, pasta, dec, run_id, erros, refs=None):
               f"nível {vento.get('nivel_m')} m; dispersão da direção {_fmt(vento.get('dispersao_direcao_graus'), 0)}°; instante {vento.get('instante_utc')} UTC.",
               f"- Horas vizinhas: {vh.get('resumo', '—')}; precipitação (mm/h): {vh.get('precipitacao_mm_h', '—')}.",
               f"- Estações: {list((vo.get('estacoes') or {}).keys()) or 'nenhuma'}."]
-    L += ["", "## 5. Direção observada × vento (pergunta 4)",
-          f"- Lado esperado pelo vento: **{dp.get('lado_esperado', '—')}** ({dp.get('motivo', '—')}).",
-          f"- Azimute da pluma pelo vídeo: " + (next((f"não calculado — {b_}; preencha {c_}" for a_, b_, c_ in faltas if a_.startswith("azimute")), "não calculado")
-                                                if not dp.get("azimute_video") else _fmt(dp['azimute_video'].get('azimute'), 0) + '° ± ' + _fmt(dp['azimute_video'].get('sigma'), 0)
-                                                + '° (' + dp['azimute_video'].get('motivo', '') + ')') + ".",
+    est = dp.get("estimativa") or {}
+    L += ["", "## 5. Para onde vai a fumaça (direção) e verificação com o vento (pergunta 4)",
+          "Medido no vídeo + geometria da câmera (hipóteses na linha \"Geometria\"). Sempre a melhor estimativa com a margem "
+          "de erro; \"inconclusivo\" vem com o motivo e o que fazer no próximo vídeo."]
+    if est:
+        L += [f"- {x}" for x in dr.linhas_texto(est)]
+        if est.get("tabela_distancia"):
+            L += ["", "Chaminé sem posição medida: resultado para cada distância da faixa (`chamine.distancia_faixa_m`):", "",
+                  "| distância (m) | azimute | lado da visada | profundidade | alcance (m) | altura implícita da chaminé (m) |", "|---|---|---|---|---|---|"]
+            for t in est["tabela_distancia"]:
+                azs = f"{t['azimute']:.0f}° ± {t['sigma']:.0f}°, {t['cardeal']}" + ("" if t["decidido"] else " (inconclusivo)") if t["azimute"] is not None else "—"
+                L.append(f"| {t['distancia_m']:.0f} | {azs} | {t['lateral']} | {t['profundidade']} | {_fmt(t['alcance_m'], 0)} | {_fmt(t['altura_chamine_m'], 0)} |")
+            L.append("")
+    else:
+        L.append("- Direção 3D não calculada nesta execução (registro sem `estimativa`).")
+    L += [f"- Lado esperado pelo vento: **{dp.get('lado_esperado', '—')}** ({dp.get('motivo', '—')}).",
           "- Compatibilidade de direções é evidência de associação possível, não prova de causa (§9).", "",
           "## 6. (iii) Modelo físico (trajetória, área, K) — MODELO, com hipóteses"]
     md = R.get("modelo_difusao", {})
@@ -422,7 +466,8 @@ def relatorio(efetiva, pasta, dec, run_id, erros, refs=None):
           f"2. Segmentação consistente: IoU com o quadro anterior em `atributos_aparentes.csv`; IoU contra referências: "
           f"{_fmt(met.get('iou_manual'), 3) if met.get('iou_manual') is not None else 'só depois de revisar as referências propostas (seção 8)'}.",
           "3. Variação de área, orientação e centroide: séries em `atributos_aparentes.csv` e figura `atributos_aparentes.png`; tendência por trecho acima.",
-          f"4. Direção × vento: {dp.get('lado_esperado', '—')} (ver seção 5).",
+          f"4. Direção × vento: fumaça pelo vídeo {dr.texto_azimute(dp.get('estimativa'))}; verificação com o vento: "
+          f"{((dp.get('estimativa') or {}).get('comparacao_vento') or {}).get('resultado', '—')}; lado esperado pelo vento: {dp.get('lado_esperado', '—')} (ver seção 5).",
           "5. Super-resolução: " + (next((x.removeprefix("super-resolução: ") for x in dec["decisoes"] if x.startswith("super-resolução")), None)
                                      or f"superres.modo = {cfg['superres']['modo']} (escolhido na config, não medido)")
           + (f" — lado menor da pluma medido: {_fmt(dec['tamanho_pluma']['lado_menor_px'], 0)} px" if (dec.get("tamanho_pluma") or {}).get("lado_menor_px") else "")
@@ -526,8 +571,28 @@ def fazer_mapa(efetiva, run_id, pasta):
     if cfg["modo"] == "demo" or cfg["camera"]["lat"] is None:
         return None
     geo, vento, dp = R.get("geometria") or {}, R.get("vento") or {}, R.get("direcao_pluma") or {}
-    fonte = (cfg["chamine"]["lat"], cfg["chamine"]["lon"]) if cfg["chamine"]["lat"] is not None else None
-    az = dp.get("azimute_video") or {}
+    ch = cfg["chamine"]
+    est = dp.get("estimativa") or {}
+    fonte = (ch["lat"], ch["lon"]) if ch["lat"] is not None else None
+    fonte_incerta, faixa_fonte, nota = False, None, None
+    rumo_ch = (est.get("geometria") or {}).get("rumo_chamine_graus")
+    if fonte is None and rumo_ch is not None and (ch["distancia_camera_m"] or ch["distancia_faixa_m"]):
+        # posição NÃO medida: rumo do topo no quadro × distância nominal (e a faixa de posições possíveis)
+        from .mapa import destino
+
+        fx = sorted(map(float, ch["distancia_faixa_m"])) if ch["distancia_faixa_m"] else None
+        d_nom = float(ch["distancia_camera_m"]) if ch["distancia_camera_m"] else (fx[0] * fx[1]) ** 0.5
+        fonte, fonte_incerta = destino(cfg["camera"]["lat"], cfg["camera"]["lon"], rumo_ch, d_nom), True
+        if fx:
+            faixa_fonte = [destino(cfg["camera"]["lat"], cfg["camera"]["lon"], rumo_ch, d) for d in np.linspace(fx[0], fx[1], 12)]
+    az_est = est.get("azimute") or {}
+    al = (est.get("alcance") or {}).get("m")
+    if az_est and not az_est.get("decidido"):
+        nota = f"<b>Direção pelo vídeo: inconclusiva</b> — {az_est.get('motivo')}"
+    if fonte is None and az_est.get("decidido"):
+        nota = (nota or "") + "Posição da chaminé desconhecida (sem coordenadas nem distância): seta desenhada a partir da CÂMERA, só a direção vale."
+    az = dict(azimute=az_est.get("graus"), sigma=az_est.get("sigma"), motivo="definido" if az_est.get("decidido") else "inconclusivo") if az_est \
+        else (dp.get("azimute_video") or {})
     viz = None
     era = (vento.get("era5") or {}).get("arquivo")
     if era and fonte and vento.get("instante_utc"):
@@ -535,10 +600,15 @@ def fazer_mapa(efetiva, run_id, pasta):
             viz = _vizinhos_era5(era, fonte[0], fonte[1], vento["instante_utc"])
         except Exception:
             viz = None
+    from .direcao import texto_azimute
+
+    obs_az = az.get("azimute") if az.get("motivo") == "definido" else None
     return mapa.gerar(Path(pasta) / "mapa.html", cfg["camera"]["lat"], cfg["camera"]["lon"], geo.get("azimute_verdadeiro"), geo.get("hfov_graus"),
-                      fonte, False, vento.get("para_graus"), vento.get("U_m_s"), vento.get("dispersao_direcao_graus"),
-                      az.get("azimute") if az.get("motivo") == "definido" else None, az.get("sigma"), viz,
-                      titulo=Path(str(cfg["video"]["arquivo"])).name)
+                      fonte, fonte_incerta, vento.get("para_graus"), vento.get("U_m_s"), vento.get("dispersao_direcao_graus"),
+                      obs_az, az.get("sigma"), viz, titulo=Path(str(cfg["video"]["arquivo"])).name,
+                      obs_alcance_m=al if not fonte_incerta or faixa_fonte or ch["distancia_camera_m"] else None,
+                      obs_texto=f"fumaça pelo vídeo: {texto_azimute(est)}" if est else None, faixa_fonte=faixa_fonte, nota=nota,
+                      origem_seta=(cfg["camera"]["lat"], cfg["camera"]["lon"]) if fonte is None else None)
 
 
 if __name__ == "__main__":

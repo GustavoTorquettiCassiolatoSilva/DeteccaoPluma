@@ -220,3 +220,86 @@ def medir_pluma(quadros_rgb, detector=None, segmentador=None, topo_xy=None, raio
                           motivo="nenhuma máscara inicial" + (" ligada ao topo da chaminé" if topo_xy is not None and ms else "") +
                                  " (detecção e opacidade falharam)")
     return float(np.median(lados)), dict(n_mascaras=len(lados), fontes=sorted(set(fontes)), lados_px=lados)
+
+
+def estimar_base(quadro_rgb, topo_xy, comprimento_min_frac=0.06, frac_cor_min=0.6, tol_cor=45.0, faixa_chao_frac=0.03):
+    """Base da chaminé (onde ela encontra o chão) a partir do topo, no MESMO quadro.
+
+    1. Chão = região ligada à borda de baixo do quadro com a cor da faixa de baixo (grama, asfalto), tolerância
+       `tol_cor` (RGB). A linha do chão sob a chaminé é o topo dessa região na coluna do topo.
+    2. A base só é ACEITA se a cor da chaminé (amostrada logo abaixo do topo) aparece em >= `frac_cor_min` das linhas
+       entre o topo e a linha do chão, numa faixa estreita em volta da coluna (a chaminé desce inteira até o chão), se
+       a estrutura visível tem >= `comprimento_min_frac` da altura do quadro e se o chão aparece acima da borda de baixo.
+       Chaminé escondida atrás de um prédio (cor diferente entre o topo e o chão) é recusada: melhor sem base que com
+       base errada (a do prédio na frente).
+    Uma estrutura de treliça (Moorburg) passa porque as partes escuras se repetem até o chão. É uma PROPOSTA: a figura
+    `base_estimada.png` mostra o ponto e `chamine.base_xy_px` na config sempre vence. Devolve (xy ou None, info)."""
+    H, W = quadro_rgb.shape[:2]
+    x0, y0 = int(round(topo_xy[0])), int(round(topo_xy[1]))
+    if not (0 <= x0 < W and 0 <= y0 < H - 3):
+        return None, dict(motivo="topo fora do quadro")
+    img = quadro_rgb.astype(np.float32)
+    meia = max(3, int(round(0.012 * max(W, H))))         # meia largura da faixa da chaminé
+    a, b = min(H - 1, y0 + max(2, int(0.01 * H))), min(H, y0 + max(6, int(0.03 * H)))
+    cor_ch = np.median(img[a:b, max(0, x0 - 2):x0 + 3].reshape(-1, 3), axis=0)
+    # chão ligado à borda de baixo
+    import cv2
+
+    nb = max(3, int(faixa_chao_frac * H))
+    suave = cv2.GaussianBlur(img, (0, 0), max(1.0, 0.012 * H))     # tira a textura do chão (grama, cascalho)
+    cor_chao = np.median(suave[H - nb:].reshape(-1, 3), axis=0)
+    parecido = np.linalg.norm(suave - cor_chao, axis=2) < tol_cor
+    lab, _ = ndi.label(ndi.binary_opening(parecido, iterations=1))
+    ids = set(np.unique(lab[H - nb:])) - {0}
+    chao = np.isin(lab, list(ids)) if ids else np.zeros((H, W), bool)
+    cols = range(max(0, x0 - meia), min(W, x0 + meia + 1))
+    tops = []
+    for c in cols:
+        y = H - 1
+        while y > y0 and chao[y, c]:
+            y -= 1
+        tops.append(y + 1)
+    yg = float(np.median(tops))
+    info = dict(cor_chamine=[round(float(v)) for v in cor_ch], cor_chao=[round(float(v)) for v in cor_chao], linha_chao_y=yg,
+                faixa_px=meia)
+    if yg >= H - nb or yg >= H - 2:
+        return None, dict(info, motivo="não há chão visível sob a chaminé (a estrutura vai até a borda de baixo)")
+    if yg - y0 < comprimento_min_frac * H:
+        return None, dict(info, motivo=f"chão logo abaixo do topo ({yg - y0:.0f} px < {comprimento_min_frac:.0%} da altura): base escondida")
+    # chão ACIMA da linha achada (chão com textura forte quebrado em pedaços): linha do chão errada -> recusa
+    fs = suave[y0 + 1:int(yg), max(0, x0 - meia):min(W, x0 + meia + 1)]
+    cara_chao = float((np.linalg.norm(np.median(fs, axis=1) - cor_chao, axis=1) < tol_cor).mean()) if fs.size else 0.0
+    info["frac_linhas_cara_de_chao"] = round(cara_chao, 2)
+    if cara_chao > 0.15:
+        return None, dict(info, motivo=f"{cara_chao:.0%} da faixa entre o topo e a linha do chão parece chão: linha do chão incerta")
+    faixa = img[y0 + 1:int(yg), max(0, x0 - meia):min(W, x0 + meia + 1)]
+    perto = (np.linalg.norm(faixa - cor_ch, axis=2) < tol_cor).any(axis=1)
+    frac = float(perto.mean()) if perto.size else 0.0
+    info["frac_linhas_cor_chamine"] = round(frac, 2)
+    if frac < frac_cor_min:
+        return None, dict(info, motivo=f"a cor da chaminé some entre o topo e o chão ({frac:.0%} das linhas < {frac_cor_min:.0%}): "
+                                       "base provavelmente escondida (prédio, árvore)")
+    return (float(x0), yg), dict(info, metodo="linha do chão sob a chaminé, com a cor da chaminé contínua até ela",
+                                 altura_visivel_px=round(yg - y0, 1))
+
+
+def figura_base(quadro_rgb, topo_xy, base_xy, info, caminho):
+    """Figura para conferir a base estimada (cruz azul) e o topo (cruz vermelha)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(8, 8 * quadro_rgb.shape[0] / quadro_rgb.shape[1] + 0.6))
+    ax.imshow(quadro_rgb)
+    ax.plot(*topo_xy, "r+", ms=18, mew=2, label="topo")
+    if base_xy is not None:
+        ax.plot(*base_xy, "c+", ms=18, mew=2, label="base ESTIMADA")
+        ax.plot([topo_xy[0], base_xy[0]], [topo_xy[1], base_xy[1]], "c--", lw=1)
+    ax.legend(loc="upper left")
+    ax.set_title(("base da chaminé ESTIMADA: conferir (chamine.base_xy_px na config vence)" if base_xy is not None
+                  else f"base NÃO estimada: {info.get('motivo')}"), fontsize=9)
+    ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(caminho, dpi=80)
+    plt.close(fig)
+    return caminho

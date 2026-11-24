@@ -46,11 +46,17 @@ PADRAO = {
         "focal_equiv_mm": None,            # alternativa ao hfov: focal equivalente 35 mm (celular: ~24-26 mm)
         "sigma_azimute_graus": 5.0,
         "sigma_declinacao_graus": 1.0,
+        "sigma_hfov_graus": 5.0,           # incerteza do campo de visão (entra na direção da fumaça)
+        "inclinacao_graus": None,          # inclinação do eixo (+ = para cima); null = pela base/topo_m ou 0° ± sigma (hipótese)
+        "sigma_inclinacao_graus": 5.0,
+        "altura_solo_m": 1.5,              # câmera acima do chão na base da chaminé (pessoa em pé, mesmo nível)
     },
     "chamine": {
         "lat": None, "lon": None,
         "incerteza_posicao_m": None,
         "topo_xy_px": None,                # [x, y] do topo da chaminé no 1º quadro analisado
+        "base_xy_px": None,                # [x, y] da base (pé) da chaminé no MESMO quadro; null = estimada se visível
+        "distancia_faixa_m": None,         # [mín, máx] da distância câmera->chaminé quando a posição não foi medida
         "altura_m": None,                  # escala por referência (preferida): altura real...
         "altura_px": None,                 # ...e na imagem
         "distancia_camera_m": None,        # escala alternativa (com hfov_graus)
@@ -116,6 +122,12 @@ PADRAO = {
         "metodo": "swinir",                # "swinir" (fiel) ou "bicubico"; Real-ESRGAN foi rejeitado (inventa detalhe)
         "limiar_pluma_px": 64,             # auto: SR quando o lado menor da pluma (1ª detecção) < isto
         "fator": 4,
+    },
+    "direcao": {                           # direção da fumaça em 3D (pluma.direcao.estimar_direcao)
+        "subida_min_graus": 0.0,           # inclinação da pluma acima da horizontal (a subida não se separa de
+        "subida_max_graus": 30.0,          # "vir na direção da câmera": a faixa vira incerteza)
+        "quadros": 15,                     # quadros com máscara usados (espalhados pelos trechos)
+        "n_monte_carlo": 4000,
     },
     "fluxo": {                             # movimento aparente pelo fluxo óptico (pluma.flow.movimento), por trecho
         "par": "analise",                  # "analise" (quadros analisados consecutivos; escolhido no DEMO, experimentos/e4_intervalo_par.py) ou "curto" (~dt_curto_s)
@@ -240,9 +252,16 @@ def validar(cfg):
         if lat is not None and not -90 <= float(lat) <= 90 or lon is not None and not -180 <= float(lon) <= 180:
             raise ConfigError(f"{lado}: lat/lon fora da faixa (graus decimais).")
     for c in cfg["chamines"]:
-        xy = c["topo_xy_px"]
-        if xy is not None and len(xy) != 2:
-            raise ConfigError(f"chaminé {c['id']}: topo_xy_px deve ser [x, y].")
+        for k in ("topo_xy_px", "base_xy_px"):
+            xy = c[k]
+            if xy is not None and (not isinstance(xy, (list, tuple)) or len(xy) != 2):
+                raise ConfigError(f"chaminé {c['id']}: {k} deve ser [x, y].")
+        fx = c["distancia_faixa_m"]
+        if fx is not None and (not isinstance(fx, (list, tuple)) or len(fx) != 2 or not 0 < float(fx[0]) < float(fx[1])):
+            raise ConfigError(f"chaminé {c['id']}: distancia_faixa_m deve ser [mín, máx] em metros, 0 < mín < máx.")
+    d = cfg["direcao"]
+    if not 0 <= float(d["subida_min_graus"]) < float(d["subida_max_graus"]) < 89:
+        raise ConfigError("direcao: 0 <= subida_min_graus < subida_max_graus < 89.")
     tr = cfg["video"]["trechos"]
     if tr is not None and tr != "auto":
         if not isinstance(tr, list) or not tr:

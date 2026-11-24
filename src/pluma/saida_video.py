@@ -163,8 +163,9 @@ class Sobreposicao:
     """
 
     def __init__(self, df, ids, caixas=None, nome_detector="YOLO", fps_video=30.0, frac_min=0.3, carregar=load_mask_file,
-                 vetores=None, seta_s=None):
+                 vetores=None, seta_s=None, texto_direcao=None):
         self.df = df
+        self.texto_direcao = texto_direcao                # linha da direção da fumaça (a)–(d) na faixa (None = sem)
         self.ids = list(ids) + sorted(set(df.pluma) - set(ids), key=lambda x: (len(str(x)), str(x)))
         self.cores = cores_por_id(self.ids)
         self.caixas = caixas or {}
@@ -280,7 +281,7 @@ class Sobreposicao:
             self._escala_seta(W)
         y = fs // 2 + int(1.8 * fs) + self.linhas_pluma * len(self.ids) * int(1.45 * fs) + fs // 3
         _, yf = self._layout_legenda(d, W, fs, y)
-        h = yf + fs // 2
+        h = yf + fs // 2 + (int(1.45 * fs) if self.texto_direcao else 0)
         return h + (h + 0) % 2
 
     @staticmethod
@@ -436,6 +437,9 @@ class Sobreposicao:
                 for k, c in enumerate(cores):
                     d.rectangle((x + k * a // len(cores), yy + 2, x + (k + 1) * a // len(cores), yy + fs - 1), fill=c)
             d.text((x + a + 4, yy), txt, fill=cor0, font=f)
+        if self.texto_direcao:
+            yy = (itens[-1][1] if itens else y) + int(1.45 * fs)
+            self._texto_que_cabe(d, (fs // 2, yy), self.texto_direcao, W - fs, fs, (255, 230, 120))
         return np.asarray(tela)
 
     # ----- vídeo inteiro
