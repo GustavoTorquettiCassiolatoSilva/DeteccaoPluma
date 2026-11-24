@@ -309,3 +309,24 @@ Ver a tabela completa no arquivo. Resumo por seção (status ao fim da noite):
 - §3 Dados: OK, exceto a validação com o vídeo do aluno (PARCIAL: pronta, falta o vídeo).
 - §4 Divisão: OK. §5 Pré-processamento/SR: OK. §6 Treino do YOLO: OK (não adotado). §7 Segmentação/atributos: OK.
   §8 Temporal: OK. §9 ERA5: OK. §10 Reprodutibilidade: OK.
+
+## Teste do SAM 3 (24/11/2026, manhã) — PARADO no passo (a): não coube
+
+Pedido do usuário: testar o SAM 3 SÓ como teste (sem mudar o pipeline), com memória limitada a (disponível − 1 GB) e
+`YOLO_AUTOINSTALL=false`; "se não couber, pare e diga quanto faltou".
+
+| Medida | Valor |
+|---|---|
+| RAM total / disponível antes do teste | 9,7 GB / **6,1 GB** (`free -h`, 08:00) |
+| Limite aplicado (disponível − 1 GB) | `MemoryMax=5100M`, sem swap |
+| Resultado com o limite | **processo morto (código 137) após 9 s, ainda carregando os pesos** — nenhum quadro processado |
+| Diagnóstico do pico (mesmo limite de RAM, swap permitido até 3 GB; só carregar) | carregou em 26 s; **pico 6,9 GB** (RAM 3,9 GB + swap 3,1 GB; o limite de RAM do systemd conta também o cache de leitura do arquivo de 3,4 GB) |
+| **Quanto faltou** | **~1,8 GB** (6,9 GB necessários − 5,1 GB de limite) só para carregar; a inferência precisaria de mais |
+
+- Nada foi processado com o SAM 3; vídeos lado a lado, folhas de piores quadros e as execuções do `pluma.rodar` com SAM 3
+  (passos b–e) **não foram feitos**. O pipeline padrão não mudou e `sam3_texto` está fora de todas as configs.
+- Para o teste caber, seria preciso: ~**8 GB disponíveis** (limite de ~7 GB + 1 GB de folga), por exemplo fechando
+  aplicativos ou dando mais memória à máquina virtual; OU aceitar ~3 GB de swap no processo (mais lento, mas com a RAM
+  ainda limitada — foi o que o diagnóstico usou); OU carregar os pesos em meia precisão/`mmap` (exige mexer no carregamento
+  do ultralytics; não testado). A decisão é do usuário.
+- Script do diagnóstico: `experimentos/sam3_pico_memoria.py`.
