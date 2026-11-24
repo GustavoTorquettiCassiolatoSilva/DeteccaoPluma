@@ -45,6 +45,9 @@ chamine:
   lon: null
   incerteza_posicao_m: null
   topo_xy_px: [1477, 320]       # medido no quadro 0 (saída da chaminé)
+  base_xy_px: null              # estimada pelo comando (pé da torre na linha do gramado; conferir base_estimada.png)
+  distancia_faixa_m: [230, 1000]  # posição NÃO medida: faixa das hipóteses (330 m se a altura visível for ~137 m);
+                                  # a direção sai para a faixa toda e por distância (tabela no relatório)
   altura_m: null
   altura_px: null
   topo_m: null
