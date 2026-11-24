@@ -258,6 +258,87 @@ def _fmt(v, nd=2):
         return "—"
 
 
+PREENCHER = {   # o que falta -> campo da config a preencher
+    "azimute da câmera": "camera.azimute_graus (+ camera.azimute_referencia)",
+    "distância câmera-chaminé (lat/lon da chaminé)": "chamine.lat e chamine.lon",
+    "altura do topo da chaminé (chamine.topo_m)": "chamine.topo_m (altura do topo acima do solo, m)",
+    "campo de visão": "camera.hfov_graus ou camera.focal_equiv_mm",
+}
+
+
+def _rel(c):
+    """Caminho relativo à raiz do projeto (se possível)."""
+    try:
+        return str(Path(c).resolve().relative_to(paths.project_root()))
+    except ValueError:
+        return str(c)
+
+
+def _arquivos_principais(pasta, out):
+    """(rótulo, caminho) dos arquivos que existem: pasta da execução (results/execucao-*) e do notebook (results/pluma-*)."""
+    itens = [("Relatório (este arquivo)", Path(pasta) / "relatorio.md"),
+             ("Vídeo de saída (H.264, qualquer player)", out / "saida_sobreposicao.mp4" if out else None),
+             ("Vídeo de saída reduzido (GIF)", out / "saida_sobreposicao.gif" if out else None),
+             ("Mapa (HTML; abrir no navegador)", Path(pasta) / "mapa.html"),
+             ("Topo da chaminé estimado (conferir)", Path(pasta) / "topo_estimado.png"),
+             ("CSV: detecções/máscaras por quadro", out / "deteccoes.csv" if out else None),
+             ("CSV: atributos aparentes (área, largura, altura, centroide, orientação, IoU entre quadros)", out / "atributos_aparentes.csv" if out else None),
+             ("CSV: fluxo óptico por par", out / "fluxo_optico.csv" if out else None),
+             ("CSV: movimento por trecho", out / "movimento_por_trecho.csv" if out else None),
+             ("CSV: subida por altura", out / "subida_por_altura.csv" if out else None),
+             ("CSV: estado de cada quadro do vídeo de saída", out / "estado_por_quadro.csv" if out else None),
+             ("CSV: vento observado × ERA5", out / "vento_observado_x_era5.csv" if out else None),
+             ("CSV: métricas físicas (parte C)", out / "metricas_fisicas_por_quadro.csv" if out else None),
+             ("Figura: trechos de câmera parada", out / "trechos_camera.png" if out else None),
+             ("Figura: sementes", out / "sementes.png" if out else None),
+             ("Figura: atributos aparentes", out / "atributos_aparentes.png" if out else None),
+             ("Figura: movimento por trecho", out / "movimento.png" if out else None),
+             ("Figura: revisão de qualidade (piores quadros)", out / "revisao_qualidade.png" if out else None),
+             ("Figura: área no tempo (parte C)", out / "area_tempo.png" if out else None),
+             ("Referências PROPOSTAS (folha de revisão)", None),
+             ("Notebook executado", Path(pasta) / "02_pipeline_executado.ipynb"),
+             ("Config efetiva e decisões automáticas", Path(pasta) / "config_efetiva.yaml"),
+             ("Decisões automáticas (JSON)", Path(pasta) / "decisoes.json")]
+    return [(r, c) for r, c in itens if c is not None and Path(c).exists()]
+
+
+def _faltas(cfg, R, dec):
+    """Lista (o que não foi calculado, por quê, o que preencher)."""
+    root = paths.project_root()
+    f = []
+    m, ch, cam = cfg["metadados"], cfg["chamine"], cfg["camera"]
+    if cfg["modo"] == "demo":
+        return f
+    if m["data_hora_local"] is None and cfg["vento"]["fonte"] == "era5" or (R.get("vento") or {}).get("fonte") in (None, "ausente"):
+        f.append(("vento (ERA5), horas vizinhas, precipitação, estações e comparação de direção",
+                  "sem data/hora do vídeo (ou sem vento manual)", "metadados.data_hora_local + metadados.fuso (ou vento.fonte: manual + vento.u_m_s/v_m_s)"))
+    if not (R.get("escala") or {}).get("calibrada"):
+        falta = []
+        if ch["lat"] is None or ch["lon"] is None:
+            falta.append("chamine.lat e chamine.lon")
+        if cam["hfov_graus"] is None and cam["focal_equiv_mm"] is None:
+            falta.append("camera.hfov_graus ou camera.focal_equiv_mm")
+        f.append(("medidas em metros (área em m², largura/altura em m, velocidade em m/s) e parte C",
+                  "sem escala m/px calibrada (resultados só em pixels)", " + ".join(falta) or "chamine.altura_m + chamine.altura_px (escala pela altura da chaminé)"))
+    az = (R.get("direcao_pluma") or {})
+    if not az.get("azimute_video"):
+        falta = az.get("azimute_falta") or [n for n, v in (("azimute da câmera", cam["azimute_graus"]),
+                                                          ("distância câmera-chaminé (lat/lon da chaminé)", ch["lat"]),
+                                                          ("altura do topo da chaminé (chamine.topo_m)", ch["topo_m"]),
+                                                          ("campo de visão", cam["hfov_graus"] or cam["focal_equiv_mm"])) if not v]
+        f.append(("azimute da pluma em graus pelo vídeo", "falta " + "; ".join(falta) if falta else "não calculado (ver notebook)",
+                  "; ".join(PREENCHER.get(x, x) for x in falta) or "—"))
+    md = R.get("modelo_difusao") or {}
+    if not md.get("aplicado"):
+        f.append(("modelo de advecção-difusão (K, área prevista)", "; ".join(md.get("motivos", [])) or "não aplicado",
+                  "nada a preencher se o motivo é físico (vento fraco, pluma vertical): o modelo não vale para este vídeo"))
+    if (R.get("metricas") or {}).get("iou_manual") is None:
+        f.append(("IoU contra referências (pergunta 2)", "sem referências revisadas", "revisar as referências propostas (seção 8) e rodar o comando de recálculo"))
+    if cam["lat"] is None:
+        f.append(("mapa", "sem coordenadas da câmera", "camera.lat e camera.lon"))
+    return f
+
+
 def relatorio(efetiva, pasta, dec, run_id, erros, refs=None):
     """results/<execução>/relatorio.md: guia item por item e perguntas 1–5, com números do registro desta execução."""
     root = paths.project_root()
@@ -270,7 +351,16 @@ def relatorio(efetiva, pasta, dec, run_id, erros, refs=None):
     L = [f"# Relatório — {nome_video}", "",
          f"Execução `{run_id}` ({R.get('ts_utc', '?')}); config `{dec['config_usuario']}` → `config_efetiva.yaml`; commit `{R.get('git', '?')}`.",
          "Rótulos: **medido** (do vídeo), **dado** (config/ERA5/estação), **modelo** (depende de hipóteses). Números com incerteza "
-         "quando existe; \"inconclusivo\" é resposta válida.", ""]
+         "quando existe; \"inconclusivo\" é resposta válida.", "",
+         "## Arquivos principais", f"Pasta da execução: `{_rel(pasta)}`; pasta do notebook (CSVs, figuras, vídeo): `{_rel(out) if out else '—'}`."]
+    arqs = _arquivos_principais(pasta, out)
+    if refs and refs[1]:
+        arqs.insert(-3, ("Referências PROPOSTAS (folha de revisão)", Path(refs[0]) / "folha_revisao.png"))
+    L += [f"- {r}: `{_rel(c)}`" for r, c in arqs] + [""]
+    faltas = _faltas(cfg, R, dec)
+    if faltas:
+        L += ["## O que não foi calculado e o que preencher", "| Item | Motivo | O que preencher na config |", "|---|---|---|"]
+        L += [f"| {a_} | {b_} | {c_} |" for a_, b_, c_ in faltas] + [""]
     if erros:
         L += ["## ⚠ Erros na execução", "Células do notebook que falharam (o resto rodou):"] + [f"- célula {e['celula']}: `{e['erro']}`" for e in erros[:4]]
         if len(erros) > 4:
@@ -316,14 +406,16 @@ def relatorio(efetiva, pasta, dec, run_id, erros, refs=None):
               f"- Estações: {list((vo.get('estacoes') or {}).keys()) or 'nenhuma'}."]
     L += ["", "## 5. Direção observada × vento (pergunta 4)",
           f"- Lado esperado pelo vento: **{dp.get('lado_esperado', '—')}** ({dp.get('motivo', '—')}).",
-          f"- Azimute da pluma pelo vídeo: {('não calculado' if not dp.get('azimute_video') else _fmt(dp['azimute_video'].get('azimute'), 0) + '° ± ' + _fmt(dp['azimute_video'].get('sigma'), 0) + '° (' + dp['azimute_video'].get('motivo', '') + ')')}.",
+          f"- Azimute da pluma pelo vídeo: " + (next((f"não calculado — {b_}; preencha {c_}" for a_, b_, c_ in faltas if a_.startswith("azimute")), "não calculado")
+                                                if not dp.get("azimute_video") else _fmt(dp['azimute_video'].get('azimute'), 0) + '° ± ' + _fmt(dp['azimute_video'].get('sigma'), 0)
+                                                + '° (' + dp['azimute_video'].get('motivo', '') + ')') + ".",
           "- Compatibilidade de direções é evidência de associação possível, não prova de causa (§9).", "",
           "## 6. (iii) Modelo físico (trajetória, área, K) — MODELO, com hipóteses"]
     md = R.get("modelo_difusao", {})
     L += [f"- Modelo de advecção-difusão: {'aplicado' if md.get('aplicado') else 'NÃO aplicado'}" + (f" — motivos: {'; '.join(md.get('motivos', []))}" if not md.get("aplicado") else
           f": K = {_fmt(met.get('K_ajuste'))} m²/s (incerteza no notebook)."),
           "- Hipóteses: vista lateral, vento e K constantes, pluma esbelta deitada pelo vento, borda = limiar de concentração (docs/metodologia.md §5).",
-          "- Mapa (E7): `mapa.html` nesta pasta (se houver coordenadas da câmera).", ""]
+          f"- Mapa (E7): {'`mapa.html` nesta pasta' if (Path(pasta) / 'mapa.html').exists() else 'não gerado (ver \"O que não foi calculado\")'}.", ""]
     L += ["## 7. Perguntas de pesquisa (guia §2) para ESTE vídeo",
           f"1. Detector em condições diferentes: neste vídeo, máscara em {_fmt(100 * (met.get('deteccao') or np.nan), 0)}% dos quadros analisados; "
           "comparação entre vídeos (Moorburg × Joinville) em docs/RELATORIO_NOITE.md (F4).",
@@ -331,7 +423,11 @@ def relatorio(efetiva, pasta, dec, run_id, erros, refs=None):
           f"{_fmt(met.get('iou_manual'), 3) if met.get('iou_manual') is not None else 'só depois de revisar as referências propostas (seção 8)'}.",
           "3. Variação de área, orientação e centroide: séries em `atributos_aparentes.csv` e figura `atributos_aparentes.png`; tendência por trecho acima.",
           f"4. Direção × vento: {dp.get('lado_esperado', '—')} (ver seção 5).",
-          f"5. Super-resolução: {[x for x in dec['decisoes'] if 'super-resolução' in x] or 'decisão na config'}; testes do projeto em docs/metodologia.md §10.", ""]
+          "5. Super-resolução: " + (next((x.removeprefix("super-resolução: ") for x in dec["decisoes"] if x.startswith("super-resolução")), None)
+                                     or f"superres.modo = {cfg['superres']['modo']} (escolhido na config, não medido)")
+          + (f" — lado menor da pluma medido: {_fmt(dec['tamanho_pluma']['lado_menor_px'], 0)} px" if (dec.get("tamanho_pluma") or {}).get("lado_menor_px") else "")
+          + ". Nos testes do projeto (docs/metodologia.md §10) a SR (SwinIR) só melhorou plumas pequenas (lado < ~35 px); com pluma "
+          "grande não mudou nada; Real-ESRGAN inventa detalhe.", ""]
     L += ["## 8. Validação com este vídeo (§3.1)"]
     if refs and refs[1]:
         L += [f"- {refs[1]} referências PROPOSTAS em `{refs[0]}` (folha `folha_revisao.png`). Revise (corrija com `pluma.anotacao.abrir`) e recalcule:",
@@ -345,6 +441,27 @@ def relatorio(efetiva, pasta, dec, run_id, erros, refs=None):
           "- Topo da chaminé estimado automaticamente (se foi o caso) pode estar errado: conferir `topo_estimado.png`."]
     (Path(pasta) / "relatorio.md").write_text("\n".join(L) + "\n")
     return Path(pasta) / "relatorio.md"
+
+
+def refazer_relatorio(pasta):
+    """Regenera o relatorio.md de uma execução já feita (results/execucao-*), sem rodar o pipeline de novo."""
+    pasta = Path(pasta)
+    d = json.loads((pasta / "02_pipeline_executado.ipynb").read_text())
+    run_id, erros = None, []
+    for i, c in enumerate(d["cells"]):
+        for o in c.get("outputs", []):
+            if o.get("output_type") == "error":
+                erros.append(dict(celula=i, erro=f"{o['ename']}: {o['evalue']}"[:300]))
+            t = "".join(o.get("text", "")) if isinstance(o.get("text"), (list, str)) else ""
+            m = re.search(r"Registrado: (pluma-\w+)", t)
+            if m:
+                run_id = m.group(1)
+    dec = json.loads((pasta / "decisoes.json").read_text())
+    refs = None
+    for cand in (pasta / "referencias_propostas",):
+        if cand.exists():
+            refs = (cand, len(list(cand.glob("f??????.png"))))
+    return relatorio(pasta / "config_efetiva.yaml", pasta, dec, run_id, erros, refs)
 
 
 def executar(caminho, saida=None, referencias=True):
@@ -361,9 +478,6 @@ def executar(caminho, saida=None, referencias=True):
         mp = None
         print("mapa não gerado:", type(e).__name__, e, flush=True)
     rel = relatorio(efetiva, pasta, dec, run_id, erros, refs)
-    if mp:
-        with open(rel, "a") as fh:
-            fh.write(f"\n## Mapa\n- `{Path(mp).name}` (HTML estático; fundo Esri; setor a favor do vento = estimativa de modelo).\n")
     print("relatório:", rel, flush=True)
     return dict(pasta=pasta, run_id=run_id, erros=erros, relatorio=rel, referencias=refs)
 

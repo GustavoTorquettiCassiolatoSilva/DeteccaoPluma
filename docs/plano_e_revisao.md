@@ -35,6 +35,13 @@ atualize a seção "Estado" ao fim de cada etapa.
   SAM 2 ou opacidade, só a parte ligada ao topo) e o motivo traz o tamanho. Confirmado: `exemplo.yaml` → não aplicada (lado
   menor 322 px); Joinville ×4 (120x212) → não aplicada (76 px); Joinville ×8 (60x106) → APLICADA (32 px; medida frágil:
   1 de 6 quadros com máscara ligada ao topo), pipeline com SwinIR roda sem erro (results/sr_auto_teste/).
+- Tarefa 2 (teste do SAM 3) PARADA no passo (a): com 6,1 GB disponíveis e limite de 5,1 GB o processo morreu ao carregar;
+  pico medido para só carregar = 6,9 GB (faltaram ~1,8 GB). Nada processado; pipeline inalterado (docs/RELATORIO_NOITE.md,
+  "Teste do SAM 3").
+- Tarefa 3 FEITA (24/11): `relatorio.md` do `pluma.rodar` com (a) lista dos arquivos principais com caminho no topo,
+  (b) tabela "o que não foi calculado e o que preencher" (motivo + campo da config; azimute em graus sempre com motivo),
+  (c) pergunta 5 com a decisão corrigida da SR e o tamanho medido; `rodar.refazer_relatorio(pasta)` regenera o relatório de
+  uma execução já feita. Nova execução de Joinville: results/execucao-20261124T110501Z.
 
 **Noite 23→24/11/2026: execução autônoma de `docs/tarefa_noturna.md` (aprovada pelo usuário).** Andamento fase a fase em
 `docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert). F6 feita (01:15): pipeline = SAM 2 vídeo + semente (detecção → cliques → opacidade), SR auto. F7 feita (01:20): direção com "inconclusivo", ressecção, azimute por projeção, precipitação. F8 feita (01:45): treino local do YOLO registrado (não adotado). F9 feita (02:05): `python -m pluma.rodar` + notebook 00. F10 e F11 (extras) feitas. F12 feita (02:15): relatório final, README, requisitos com status. **Noite concluída; nenhum push.**
