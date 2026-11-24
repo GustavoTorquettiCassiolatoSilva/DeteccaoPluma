@@ -2,6 +2,14 @@
 
 Tudo o que depende de metros usa uma escala calibrada (m/px). Sem ela, o projeto reporta **medidas aparentes** (pixels e proporção da imagem), como pede o guia.
 
+## 0. O que é considerado pluma (guia §1)
+
+**Pluma** = a região de fumaça ou vapor **visível e contínua a partir da saída de uma fonte conhecida** (chaminé ou torre), enquanto se distingue do fundo no quadro.
+- **Entra:** fumaça escura (combustão, Joinville) e vapor branco condensado (Moorburg, se vier da torre ou de gases úmidos); o núcleo denso e a parte difusa cinza ainda distinguível do céu; a pluma deitada pelo vento e a que sobe na vertical; a pluma parcialmente encoberta.
+- **Não entra:** pedaços soltos que o limiar separou do corpo da pluma (registrados como "fragmento", fora da máscara); nuvens, neblina, névoa, céu claro/escuro, vapor de outra fonte não declarada, reflexos e sombras. Nuvens e neblina são os **exemplos negativos** do §3.1, usados para medir falsos positivos.
+- **Variações visuais incluídas:** iluminação (céu nublado e ensolarado), distância e zoom (pluma de dezenas a milhares de pixels), contraste baixo (fumaça cinza sobre céu cinza), fundo de céu com nuvens cúmulos.
+- **Limite da definição:** a borda é um limiar de visibilidade, não de concentração; plumas brancas (vapor) são mais claras que o céu, e nelas a opacidade por Beer-Lambert não vale (ver E5c). Cada pluma pertence à chaminé de onde sai (identidade, E2); várias plumas da mesma fonte que se tocam contam como uma.
+
 ## 1. Vento
 
 $u$ (leste) e $v$ (norte), em m/s:

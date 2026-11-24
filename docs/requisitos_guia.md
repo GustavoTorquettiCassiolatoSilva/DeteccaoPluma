@@ -1,0 +1,109 @@
+# Requisitos do guia → onde o projeto atende
+
+Fonte: `../modelagem_computacional-5.pdf` (Profa Raquel Lobosco, 5 páginas). Cada linha é uma exigência (ou sugestão
+explícita) do guia. **Status**: OK = atendido e verificado; PARCIAL = existe mas falta parte (dita na coluna); FALTA =
+não existe. A coluna "Fase" diz em que fase da noite (`docs/tarefa_noturna.md`) o item foi ou será tratado.
+Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
+
+## §1 Objetivo e escopo
+
+| Exigência | Onde | Status | Fase |
+|---|---|---|---|
+| Detectar a região ocupada pela pluma | `segmentation` (YOLO Roboflow, fundo), `metodos_seg.Sam3TextDetector`, sementes (`sementes`) | PARCIAL: YOLO falha em Joinville (7/30); comparação de detectores pendente | F4 |
+| Segmentar a forma e estimar atributos (área, largura, altura, orientação, centroide) | SAM 2 vídeo (`metodos_seg.process_segments_sam2video`), `plume_metrics.apparent_attributes`, notebook 02 parte A | OK | — |
+| Acompanhar posição e forma no tempo | `tracking.consecutive_table`, `plumas` (IDs), `flow.movimento` (E4) | OK | — |
+| Associar a coordenadas, horários e meteorologia | `geometry`, `wind`, `era5`, `observado`, config | OK (Joinville); Moorburg sem data | F1 |
+| Comparar a evolução visual com o vento | notebook 02 parte B/B2 (lado, fluxo lateral por trecho × ERA5/estações) | PARCIAL: direção em graus a partir do vídeo e regra "inconclusivo" pendentes | F7 |
+| Avaliar desempenho e limites em cenários diferentes | Joinville + DEMO | PARCIAL: só um vídeo real | F1–F4 (Moorburg) |
+| Definir o que é pluma e quais variações visuais entram | definição só implícita na anotação (metodologia §3) | PARCIAL | F0 (escrita agora) |
+
+## §2 Perguntas de pesquisa (respondidas com dados independentes)
+
+| Pergunta | Onde | Status | Fase |
+|---|---|---|---|
+| 1. Detector em diferentes iluminação, distância, contraste e fundo | notebook 05 (Joinville) | PARCIAL: um cenário | F4 (Moorburg dev × Joinville teste) |
+| 2. Segmentação consistente com a forma visível | IoU contra referências (Joinville 0,806) | PARCIAL: referências só de Joinville | F2, F4 |
+| 3. Variação de área, orientação e centroide entre quadros consecutivos | notebook 02 parte A (`atributos_aparentes.csv`, IoU com o anterior) | OK | — |
+| 4. Direção observada compatível com o vento | notebook 02 B/B2 | PARCIAL: inconclusivo em Joinville; falta direção em graus | F7 |
+| 5. SR melhora detecção/segmentação sem erros relevantes | notebook 03 (placeholder) | FALTA | F3 |
+| Avaliação em dados independentes (sem separar quadros semelhantes) | sementes fora da média (notebook 05) | PARCIAL | F2, F6, F8 |
+
+## §3 Dados e metadados
+
+| Exigência | Onde | Status | Fase |
+|---|---|---|---|
+| Fonte, data, horário, local, câmera, resolução, condições de captura | `metadados` da config (Joinville completo) | PARCIAL: Moorburg sem config | F1 |
+| Exemplos variados da pluma | Joinville (2 trechos, zoom) | PARCIAL | F1 (Moorburg) |
+| Exemplos de estruturas parecidas que não são pluma (nuvens, vapor, neblina) | — | FALTA | F2 |
+| Validar com o vídeo capturado pelo aluno | `config/meu_video.yaml` (vídeo ainda não existe) | PARCIAL: ponto de entrada e revisão pendentes | F9 |
+| Coordenadas da câmera/área, horário e referência temporal | config (`camera`, `chamine`, `metadados.data_hora_local`, `fuso`) | OK | — |
+| Horários em UTC mantendo o fuso original | `wind.local_to_utc`, registro guarda os dois | OK | — |
+| Precisão/incerteza da localização | `incerteza_posicao_m`, Monte Carlo (`geometry.position_monte_carlo`) | OK | — |
+
+## §4 Divisão dos dados
+
+| Exigência | Onde | Status | Fase |
+|---|---|---|---|
+| Treino/validação/teste definidos ANTES de ajustar | notebook 04 (estrutura) | FALTA: sem treino registrado | F8 |
+| Agrupar por sequência, local, data | notebook 04 (texto) | FALTA | F8 |
+
+## §5 Pré-processamento e super-resolução
+
+| Exigência | Onde | Status | Fase |
+|---|---|---|---|
+| Registrar cada transformação | registro (`transformacoes`: amostragem, BGR→RGB, JPEG do Roboflow) | OK | — |
+| Manter cópia dos dados originais | `data/` intocado; cache derivado em `results/` | OK | — |
+| SR: original e ampliada vinculadas | — | FALTA | F3 |
+| Comparar com e sem SR nas mesmas imagens | — | FALTA | F3 |
+| Avaliar detecção e segmentação em teste independente | — | FALTA | F3 (Joinville como teste) |
+| Inspecionar bordas/detalhes artificiais | — | FALTA | F3, F5 (conservação de τ) |
+
+## §6 Treinamento do YOLO
+
+| Exigência | Onde | Status | Fase |
+|---|---|---|---|
+| Treinar um YOLO para a classe pluma | workflow Roboflow (treinado fora do projeto; sem registro aqui) | FALTA (registro local) | F8 |
+| Registrar versão do modelo e do código, resolução, épocas, sementes, aumentos | notebook 04 (estrutura) | FALTA | F8 |
+| Aumentos plausíveis | — | FALTA | F8 |
+| Examinar imagens com anotações e predições | — | FALTA | F8 |
+
+## §7 Segmentação e caracterização visual
+
+| Exigência | Onde | Status | Fase |
+|---|---|---|---|
+| Caixas do YOLO como regiões candidatas para o SAM | `segment_in_box`; semente por detecção | OK | — |
+| Revisar máscaras (contorno difuso, baixo contraste); máscara = proposta | revisão de qualidade (E3), `anotacao` | OK | — |
+| Área em px, largura, altura, razão, centroide, orientação, proporção da imagem | `plume_metrics.apparent_attributes`; `atributos_aparentes.csv` | OK | — |
+| Sem calibração: medidas aparentes em px/proporção | notebook 02 (CALIBRATED=False → só px) | OK | — |
+
+## §8 Análise temporal
+
+| Exigência | Onde | Status | Fase |
+|---|---|---|---|
+| Associação entre quadros (centroide, sobreposição, consistência) | `plumas.rastrear` (húngaro), IoU com o anterior | OK | — |
+| Registrar períodos sem detecção; não interpolar | `tracking.detection_gaps`, estado "descartado"/"sem máscara" no vídeo | OK | — |
+| Δc em pixels | `atributos_aparentes.csv` (`dcx_px`, `dcy_px`, `desloc_px`) | OK | — |
+| Velocidade só com intervalo e calibração | `flow.movimento` (px/s e m/s com escala) | OK | — |
+| Distinguir (i) deslocamento aparente, (ii) vento, (iii) trajetória por modelo | notebook 02 A / B / C | PARCIAL: relatório final separado pendente | F9 |
+
+## §9 ERA5
+
+| Exigência | Onde | Status | Fase |
+|---|---|---|---|
+| u, v, temperatura, umidade, precipitação | `era5.VARIAVEIS` (u/v 10 e 100 m, t2m, d2m, sp, blh, tcc) | PARCIAL: falta precipitação | F7 |
+| Produto, variáveis, unidades, nível, resoluções, período, extração | `era5.fetch` (.json do pedido), `load_era5_point` (meta) | OK | — |
+| Horários comuns | UTC em tudo | OK | — |
+| Vizinho mais próximo ou interpolação descrita | interpolação bilinear + linear no tempo (metodologia §1) | OK | — |
+| Escala de grade ≠ microambiente | dispersão entre células; comparação com estações (E5) | OK | — |
+| Convenções, sinais e unidades conferidos | `wind.speed_direction` + assert no notebook | OK | — |
+| Perspectiva da câmera | Δ, \|sen Δ\| (`geometry.view_factor`) | OK | — |
+| Vento de superfície × nível da pluma | 10 m e 100 m, lei de potência | OK | — |
+| Compatibilidade ≠ causalidade | texto do notebook e metodologia | OK | — |
+
+## §10 Reprodutibilidade
+
+| Exigência | Onde | Status | Fase |
+|---|---|---|---|
+| Registro de experimentos (dados, divisão, transformações, config, métricas, figuras, decisões) | `registry.log_run` → `results/registro.jsonl`; `docs/registro_experimentos.md` | OK | — |
+| Pesos e previsões com identificador de versão | cache por hash (máscaras); sha256 dos pesos no registro do treino | PARCIAL: pesos do treino pendentes | F8 |
+| Repetir preparação, inferência e análise com os mesmos parâmetros | config + hash + commit no registro | OK | — |
