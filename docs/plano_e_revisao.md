@@ -27,7 +27,7 @@ atualize a seção "Estado" ao fim de cada etapa.
 3. Ordem das etapas: E4+E5 -> E3b -> E5b -> E5c -> E6 -> E7 -> E8 (detalhes em "Plano").
 
 **Noite 23→24/11/2026: execução autônoma de `docs/tarefa_noturna.md` (aprovada pelo usuário).** Andamento fase a fase em
-`docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert). F6 feita (01:15): pipeline = SAM 2 vídeo + semente (detecção → opacidade → cliques), SR auto.
+`docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert). F6 feita (01:15): pipeline = SAM 2 vídeo + semente (detecção → cliques → opacidade), SR auto. F7 feita (01:20): direção com "inconclusivo", ressecção, azimute por projeção, precipitação.
 
 Antes da noite — próximo passo era: AGUARDAR instruções do usuário (projeto pausado em 23/11/2026; ver "Decisões pendentes (23/11/2026)" abaixo;
 a E3b só começa quando o usuário mandar). E4 e E5 feitas e commitadas (plano aprovado em 23/11/2026; commit ao fim de cada
@@ -41,7 +41,7 @@ ser trocado, e várias decisões dependem disso.
    - regra de calmaria também para o ERA5 (hoje só as estações têm o limiar de 0,5 m/s);
    - resposta "inconclusivo" quando a incerteza de Δ (azimute da câmera ± incerteza da direção do vento) não define o
      lado esperado na imagem;
-   - rever a frase "o ERA5 erra a direção em 90°–166°": nesses horários o ERA5 dava só 0,3–0,4 m/s (quase calmo), e aí a
+   - [FEITO na noite, F7] rever a frase "o ERA5 erra a direção em 90°–166°": nesses horários o ERA5 dava só 0,3–0,4 m/s (quase calmo), e aí a
      direção não tem sentido. A frase aparece em docs/metodologia.md (vento, E5), docs/registro_experimentos.md (decisão
      da E5), no "Estado da E5" abaixo e na mensagem do commit ccb3b79.
 3. **Referência de vento.** Avaliar usar o ERA5 como única referência (como no §9 do guia), com METAR/INMET só como

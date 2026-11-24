@@ -59,21 +59,26 @@ def _rumo(lat1, lon1, lat2, lon2):
     return float(np.degrees(np.arctan2(np.sin(dl) * np.cos(p2), np.cos(p1) * np.sin(p2) - np.sin(p1) * np.cos(p2) * np.cos(dl))) % 360)
 
 
-def ressecao_rumo(cam_lat, cam_lon, marcos, largura_px, hfov_graus, sigma_px=5.0, sigma_hfov_graus=5.0, n=2000, seed=0):
+def ressecao_rumo(cam_lat, cam_lon, marcos, largura_px, hfov_graus, sigma_px=5.0, sigma_hfov_graus=5.0, n=2000, seed=0,
+                  sigma_pos_m=0.0):
     """Eixo da câmera (graus, norte verdadeiro) a partir de marcos [(lat, lon, x_px)]: eixo = rumo(câmera->marco) −
-    atan((x − cx)/f). Monte Carlo em pixel e HFOV; com 2+ marcos a dispersão entre eles entra na incerteza.
-    Devolve dict(azimute, sigma, por_marco)."""
+    atan((x − cx)/f). Monte Carlo em pixel, HFOV e POSIÇÃO DA CÂMERA (sigma_pos_m por eixo); com 2+ marcos a
+    dispersão entre eles entra na incerteza. Devolve dict(azimute, sigma, por_marco)."""
     rng = np.random.default_rng(seed)
     cx = largura_px / 2
     amostras, por = [], []
+    m_lat = 111195.0
+    m_lon = m_lat * np.cos(np.radians(cam_lat))
     for lat, lon, x in marcos:
-        b = _rumo(cam_lat, cam_lon, lat, lon)
+        la = cam_lat + sigma_pos_m * rng.standard_normal(n) / m_lat
+        lo = cam_lon + sigma_pos_m * rng.standard_normal(n) / m_lon
+        b = np.array([_rumo(a1, o1, lat, lon) for a1, o1 in zip(la, lo)])
         hf = np.radians(hfov_graus + sigma_hfov_graus * rng.standard_normal(n))
         f = cx / np.tan(hf / 2)
         xs = x + sigma_px * rng.standard_normal(n)
         eixo = b - np.degrees(np.arctan((xs - cx) / f))
         amostras.append(eixo)
-        por.append(dict(rumo_marco=b, eixo=float(np.mean(eixo))))
+        por.append(dict(rumo_marco=float(_rumo(cam_lat, cam_lon, lat, lon)), eixo=float(np.mean(eixo))))
     a = np.concatenate(amostras)
     m = float(np.degrees(np.arctan2(np.sin(np.radians(a)).mean(), np.cos(np.radians(a)).mean())) % 360)
     dev = (a - m + 180) % 360 - 180

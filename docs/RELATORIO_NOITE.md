@@ -14,6 +14,7 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 | F4 Detectores e segmentadores | feita: workflow YOLO do usuário, `chimney-pgkuy/1`, `smoke-detection-cp8ei/2` (+ SAM 2 na caixa), com e sem SwinIR, falsos positivos em 52 negativos; SAM 3 inviável (morto ao carregar com 3 GB) | (ver git log) | 00:32 → 00:50 |
 | F5 Beer-Lambert | feita: diagnóstico automático (vale em Joinville, não em Moorburg: vapor branco), conservação OK para bicúbico e SwinIR (0,996–1,002), semente por opacidade IoU 0,61 após o SAM 2 (limiar escolhido no teste: otimista) | (ver git log) | 00:50 → 01:00 |
 | F6 Escolha do pipeline | feita: critério declarado; C (detector por quadro) ganha no desenvolvimento por 0,025 mas colapsa no teste (0,142); fica A (SAM 2 em vídeo + semente detecção → opacidade → cliques), SR auto; Joinville sem cliques 0,516 (1º trecho bom, 2º falha); proteção contra o SAM 3 travar a máquina | (ver git log) | 01:00 → 01:15 |
+| F7 Direção e verificação | feita: lado só com significância + concordância (senão inconclusivo), calmaria também no ERA5, Δ cruzando 0/180 → inconclusivo, ressecção do rumo (Moorburg 150,6° ± 8,0°), azimute da pluma em graus por projeção (Moorburg ~129–138° se a chaminé está a 230–330 m), precipitação do ERA5, frase do ERA5 corrigida | (ver git log) | 01:12 → 01:20 |
 
 ## 3. Resultados (preenchido ao longo da noite)
 
@@ -88,6 +89,17 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
   0,84 no 2º trecho. Melhor que os detectores (≤ 0,33), pior que os cliques. Limiar escolhido entre 0,10/0,15/0,25 no
   próprio Joinville → **otimista** (não há outro vídeo de fumaça escura para escolher).
 
+### Direção (F7; metodologia §2a)
+- Joinville: lado observado trecho 0 "direita" (Farnebäck +1,7 ± 0,6 px/s, LK +3,0: concordam), trecho 1 inconclusivo;
+  esperado pelo ERA5 **inconclusivo** (Δ = −25° ± 2×128°: vento fraco, direção mal definida, quase na linha de visada);
+  METAR SBJV 11 UTC: também inconclusivo; INMET: calmo. **Pergunta 4 do guia: inconclusiva em Joinville** — não por falha
+  do método, mas porque o vento era fraco e variável (≤ 1 m/s, chuva) e quase na linha de visada.
+- Estações × ERA5 a 10 m: direção comparável (≥ 0,5 m/s nas duas) em só 1 de 6 pares (INMET 12 UTC: −166°). A frase
+  antiga "o ERA5 erra a direção em 90°–166°" foi corrigida nos documentos.
+- Moorburg: rumo da câmera por ressecção 150,6° ± 8,0°; pluma vai para ~129–138° (SE) se a chaminé está a 230–330 m, ~96° se
+  a 1 km (distância não medida domina); sem data → sem vento para comparar.
+- Precipitação ERA5 em Joinville: 7,1 / 8,3 / 6,7 mm/h (10/11/12 UTC); INMET Itapoá 2 mm (11 UTC); METAR chuva fraca e névoa.
+
 ## 4. Pipeline escolhido e como trocar (F6; detalhes em docs/metodologia.md "Escolha do pipeline")
 - **Escolhido: SAM 2 em modo vídeo com semente** (`segmentacao.modo: video`), sementes na ordem `sam3_texto` (pula se
   faltar memória) → `deteccao` (workflow YOLO, validada: área ≤ 35%, ligada à chaminé) → **`opacidade`** (nova: fumaça
@@ -133,6 +145,10 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
    `hf-xet`, `httpx2`, `httpcore2`, `truststore`. Conferi a cadeia (timm → huggingface_hub → httpx2/hf-xet; metadados
    apontam para os repositórios oficiais huggingface e pydantic/httpx2): registrados no `requirements.txt`. Depois disso
    rodei tudo com `YOLO_AUTOINSTALL=false` (desliga a auto-instalação).
+
+8. **Ordem das sementes**: `sam3_texto → deteccao → cliques → opacidade`. Os cliques, quando existem (decisão do usuário),
+   vêm antes da opacidade: em Joinville os cliques dão 0,806 e a opacidade 0,516; num vídeo novo sem cliques a opacidade
+   entra sozinha. A ordem original do usuário (automático antes de cliques) vale para detecção e SAM 3.
 
 ## 6. Problemas
 

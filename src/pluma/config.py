@@ -87,7 +87,7 @@ PADRAO = {
         "segmentador": "sam2",             # "sam2" ou "nenhum" (usa a máscara do detector ou a caixa)
         "modo": "video",                   # "video" (PADRÃO: semente + propagação do SAM 2 no trecho) ou "quadro"
         "passo_video": 3,                  # SAM 2 vídeo usa 1 a cada N quadros (deve dividir o passo da análise)
-        "sementes": ["sam3_texto", "deteccao", "opacidade", "cliques"],   # ordem das fontes de semente (ver pluma.sementes)
+        "sementes": ["sam3_texto", "deteccao", "cliques", "opacidade"],   # ordem das fontes (pluma.sementes): cliques, se existirem, antes da opacidade
         "semente_tau_min": 0.25,           # fonte "opacidade": limiar de τ = −ln(I/I_céu) (fumaça escura; F5 da noite)
         "sementes_dir": None,              # cliques de semente (f<quadro>.json); null = data/sementes/<nome do vídeo>
         "semente_area_max": 0.35,          # semente automática maior que isso (fração do quadro) = céu: rejeitada

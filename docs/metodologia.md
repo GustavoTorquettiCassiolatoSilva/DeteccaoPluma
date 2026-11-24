@@ -40,6 +40,18 @@ Conferência: $u>0,v=0$ → sopra **para leste** (90°), vem de 270°. O ERA5 fo
 - **Escala:** $m/px = H_{chaminé}/h_{px}$ (preferida), ou $2d\tan(\mathrm{HFOV}/2)/W_{px}$ com a focal equivalente 35 mm. Vale no plano da pluma; se ela se afasta da câmera, a escala varia (`geometry.scale_drift`).
 - **Consistência:** o lado para onde a pluma vai na imagem deve concordar com o sinal de Δ; se não, revisar azimute, declinação ou $u,v$.
 
+## 2a. Direção: quando afirmar e quando dizer "inconclusivo" (F7 da noite; `pluma.direcao`)
+
+- **Lado observado** (fluxo lateral por trecho, E4): só é afirmado se |v| > 2 × erro padrão **e** Farnebäck e Lucas-Kanade concordam no sinal (e o LK também é significativo); senão "inconclusivo". Joinville: trecho 0 "direita" (+1,7 ± 0,6 px/s; LK +3,0); trecho 1 inconclusivo. Moorburg: "esquerda" (−11,0 ± 0,5; LK −12,1).
+- **Lado esperado** pelo vento (ERA5 ou estação): "inconclusivo" se o vento é **calmo** (< 0,5 m/s, também para o ERA5) ou se o intervalo Δ ± 2σ (σ² = σ²_direção do vento + σ²_rumo da câmera) cruza 0° ou 180°, isto é, vento quase na linha de visada. Joinville com ERA5: Δ = −25° ± 2×128° → inconclusivo. Com o METAR SBJV às 11 UTC (de 220°, σ 15°): também inconclusivo.
+- **Comparação**: "compatível", "oposto" ou "inconclusivo" (se um dos dois lados é inconclusivo).
+- **Rumo da câmera por ressecção** (`ressecao_rumo`): eixo = rumo câmera→marco − atan((x − cx)/f), com Monte Carlo em pixel, HFOV e **posição da câmera**. Moorburg (1 marco, a torre 490 a 260 m): **150,6° ± 8,0°**; sem a incerteza da posição (±50 m) seriam ±1°, um número enganoso.
+- **Direção da pluma em graus a partir do vídeo** (`azimute_pluma`): os pixels da parte distante da pluma são projetados num plano horizontal na altura do topo da chaminé, com a câmera na origem e a fonte na distância e no rumo do seu pixel. O azimute é fonte → centroide projetado, com Monte Carlo em rumo, HFOV, inclinação (±2°) e altura (±30%).
+  - **Hipótese:** pluma deitada (plano horizontal). Em pluma vertical ou indo na linha de visada a dispersão passa de 60° e o resultado sai "inconclusivo".
+  - **Moorburg** (distância da chaminé NÃO medida, altura 137 m suposta): **~129–138° ± 10–14° se a chaminé está a 230–330 m; ~74–124° ± 18–33° se a 1 km**. A distância desconhecida domina; sem data não há vento para comparar.
+  - **Joinville:** não calculado, porque falta a altura do topo da chaminé (`chamine.topo_m`) e a pluma sobe quase na vertical.
+- **ERA5 (§9):** nível de 100 m para a pluma (o 10 m também é registrado), temperatura, umidade (do ponto de orvalho) e **precipitação** (pedido separado, `era5.fetch_extra`; Joinville 10/11/12 UTC: 7,1 / 8,3 / 6,7 mm/h na célula; INMET Itapoá 2 mm às 11 UTC; METAR "chuva fraca"). O CDS devolve ZIP quando o pedido mistura variáveis instantâneas e acumuladas; o leitor trata isso.
+
 ## 2b. Entradas geográficas, câmera na mão e escala (E1)
 
 - **Azimute em texto** (`geometry.parse_azimuth`): "36° a partir do norte", "36 graus magnético", pontos cardeais ("NE", "SSO") e rumos de quadrante ("N36E"). **Declinação** automática pelo WMM2025 (`geometry.magnetic_declination`, pacote `pygeomag`; conferida com os valores oficiais de teste da NOAA; em Joinville, nov/2025: D ≈ −20,3°).

@@ -24,6 +24,7 @@ metadados:
   hipoteses:
     - "Data/hora desconhecidas: ERA5 = pendente (não se infere a data pelo vento, o que seria circular)."
     - "Fonte da pluma = a CHAMINÉ treliçada escura (topo em x=1477, y=320 px no quadro 0), não a torre de resfriamento híbrida (fora do quadro). A pluma é vapor branco: Beer-Lambert por transmitância não vale (só contraste)."
+    - "Incerteza do rumo: ±8° (1σ), dominada pela posição da câmera (±50 m a 260 m do marco); sem ela seria ±1°."
     - "Rumo da câmera refinado por marco: torre de transmissão 50Hertz nº 490 (OSM node 2271029596, 53,49028 N 9,94755 E; 260 m da câmera no rumo 157,0°) aparece em x≈1132 px, 6,3° à direita do centro com HFOV 63° -> eixo ≈ 150,7° (verdadeiro). A altura aparente da torre (~345 px ≈ 58 m a 260 m) confirma o HFOV suposto. O rumo 'SSE' do Commons (157,5° ± 11,25°) é compatível."
     - "Campo de visão: HFOV 63° (focal equivalente ~26 mm, celular comum), hipótese; ±8° muda o rumo refinado em ~±1° e o rumo da chaminé em ~±3°."
     - "Posição da chaminé NÃO medida: rumo ≈ 169° ± 4° (x=1477 px, 18,3° à direita do eixo) e distância ≈ 330 m se a altura visível for ~137 m (pode ser 230-1000 m conforme altura e FOV). O OpenStreetMap não tem a chaminé da usina (desativada em 2021); as chaminés do OSM a ~1 km no rumo 158-161° não batem com o quadro. Por isso chamine.lat/lon = null e as medidas ficam em PIXELS (sem escala calibrada)."
@@ -33,9 +34,9 @@ camera:
   lat: 53.49243                 # {{Location}} do Commons
   lon: 9.946017
   incerteza_posicao_m: 50       # hipótese (precisão do Commons desconhecida)
-  azimute_graus: 150.7          # refinado pela torre 490 (ver hipóteses); Commons diz só "SSE"
+  azimute_graus: 150.7          # refinado pela torre 490 (ver hipóteses; ressecção dá 150,6° ± 8,0°); Commons diz só "SSE"
   azimute_referencia: verdadeiro
-  sigma_azimute_graus: 4.0      # pixel da torre ± HFOV ± posição da câmera
+  sigma_azimute_graus: 8.0      # ressecção (pluma.direcao.ressecao_rumo): pixel ± 8, HFOV ± 8°, câmera ± 50 m -> 150,6° ± 8,0°
   hfov_graus: 63                # hipótese
   focal_equiv_mm: null
 
@@ -65,7 +66,7 @@ segmentacao:
   pos_processamento: largest
   modo: video
   passo_video: 30               # 1 fps na propagação = passo da análise (91 s em full HD na CPU; 15 = 2 fps dobra o tempo)
-  sementes: [deteccao, opacidade, cliques]   # SAM 3 inviável (memória, F4); opacidade recusa pluma branca
+  sementes: [deteccao, cliques, opacidade]   # SAM 3 inviável (memória, F4); opacidade recusa pluma branca
   sementes_dir: data/sementes/moorburg_2017_commons
 
 analise:
