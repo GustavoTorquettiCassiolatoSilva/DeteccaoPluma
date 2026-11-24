@@ -26,7 +26,7 @@ from scipy import ndimage as ndi
 STATUS_PROPOSTA = "PROPOSTA — REVISAR"
 
 
-def mascara_contraste(frame_rgb, caixa, topo_xy, clara=True, raio_topo_px=40, s_max=60, v_min=170, v_max=90,
+def mascara_contraste(frame_rgb, caixa, topo_xy, clara=True, raio_topo_px=50, s_max=50, v_min=110, v_max=90,
                       dilata_caixa=0.10):
     """Pluma por cor dentro da caixa (dilatada) e LIGADA ao topo da chaminé.
     clara=True: pixels com saturação <= s_max e valor >= v_min (vapor branco); senão valor <= v_max (fumaça escura)."""
@@ -49,7 +49,7 @@ def mascara_contraste(frame_rgb, caixa, topo_xy, clara=True, raio_topo_px=40, s_
     return ndi.binary_fill_holes(out)
 
 
-def cliques_automaticos(mask, caixa, n_pos=6, n_neg=6, sep_px=60, seed=0):
+def cliques_automaticos(mask, caixa, n_pos=6, n_neg=6, sep_px=60, seed=0, fundo_valido=None):
     """Positivos nos máximos da transformada de distância da máscara (separados por sep_px); negativos no fundo dentro
     da caixa, longe da máscara (>= sep_px/2). Devolve (pontos [(x, y)], rótulos [1/0])."""
     rng = np.random.default_rng(seed)
@@ -66,6 +66,8 @@ def cliques_automaticos(mask, caixa, n_pos=6, n_neg=6, sep_px=60, seed=0):
         if len(pos) >= n_pos:
             break
     fundo = ~ndi.binary_dilation(mask, iterations=max(1, sep_px // 2))
+    if fundo_valido is not None:      # ex.: só céu de verdade (um negativo sobre a pluma estraga a máscara do SAM)
+        fundo &= fundo_valido
     x1, y1, x2, y2 = (int(v) for v in caixa)
     sub = np.zeros_like(mask)
     sub[max(0, y1):min(H, y2), max(0, x1):min(W, x2)] = True
@@ -86,14 +88,22 @@ def iou(a, b):
     return float((a & b).sum() / u) if u else np.nan
 
 
-def propor(frame_rgb, quadro, caixa, topo_xy, segmentador, pasta, video=None, video_sha=None, clara=True, **kw):
+def propor(frame_rgb, quadro, caixa, topo_xy, segmentador, pasta, video=None, video_sha=None, clara=True, n_pos=10,
+           sep_px=80, usar_caixa=True, **kw):
     """Gera e salva UMA referência proposta (f<quadro>.png/.json). Devolve dict com o resumo."""
     mc = mascara_contraste(frame_rgb, caixa, topo_xy, clara=clara, **kw)
     if mc.sum() < 50:
         return dict(quadro=int(quadro), ok=False, motivo="máscara de contraste vazia")
-    pts, rot = cliques_automaticos(mc, caixa)
+    hsv = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2HSV)
+    ceu = hsv[..., 1] >= 100 if clara else hsv[..., 2] >= kw.get("v_max", 90) + 40   # fundo bem diferente da pluma
+    pts, rot = cliques_automaticos(mc, caixa, n_pos=n_pos, sep_px=sep_px, fundo_valido=ceu)
     segmentador.set_image(frame_rgb, ("ref", str(video), int(quadro)))
-    ms = segmentador(pts, rot)
+    ys, xs = np.nonzero(mc)
+    caixa_mc = (float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1))
+    try:     # caixa da máscara de contraste + pontos: só pontos deixava partes grandes da pluma de fora (F2)
+        ms = segmentador(pts, rot, caixa=caixa_mc) if usar_caixa else segmentador(pts, rot)
+    except TypeError:
+        ms = segmentador(pts, rot)
     if ms is None or not ms.any():
         return dict(quadro=int(quadro), ok=False, motivo="SAM 2 sem máscara")
     pasta = Path(pasta)
@@ -104,7 +114,7 @@ def propor(frame_rgb, quadro, caixa, topo_xy, segmentador, pasta, video=None, vi
     r = dict(quadro=int(quadro), ok=True, status=STATUS_PROPOSTA, pontos=pts, rotulos=rot, video=None if video is None else str(video),
              video_sha256=video_sha, area_px=int(ms.sum()), area_contraste_px=int(mc.sum()), iou_sam_contraste=iou(ms, mc),
              caixa=[float(v) for v in caixa], topo_xy=[float(v) for v in topo_xy], pluma_clara=bool(clara),
-             metodo="SAM 2 (imagem) com cliques automáticos a partir da máscara de contraste (pluma.referencias)",
+             metodo="SAM 2 (imagem) com caixa + cliques automáticos a partir da máscara de contraste (pluma.referencias)" if usar_caixa else "SAM 2 (imagem) com cliques automáticos a partir da máscara de contraste (pluma.referencias)",
              salvo_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     (pasta / f"{nome}.json").write_text(json.dumps(r, indent=1, ensure_ascii=False))
     return r

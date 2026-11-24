@@ -9,6 +9,7 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 |---|---|---|---|
 | F0 Preparação e requisitos do guia | feita: ambiente conferido, pytest 136 OK, DEMO K = 1,96, `docs/requisitos_guia.md` criado, definição de pluma na metodologia §0 | (ver git log) | 23:31 → 23:50 |
 | F1 Moorburg configurado | feita: fonte = chaminé (vapor branco), rumo 150,7° ± 4° por marco, `config/teste_moorburg.yaml`, vídeo inteiro estável, linha de base (pipeline atual, sem SR): semente automática por detecção aceita, máscara em 91/91 quadros, IoU com o anterior 0,93; parte B falha sem vento (resolver na F9) | (ver git log) | 23:50 → 00:10 |
+| F2 Referências e negativos | feita: 12 referências PROPOSTAS de Moorburg (SAM 2 com caixa + cliques automáticos a partir da máscara de contraste) + folha de revisão; 34 negativos (13 nuvem, 10 céu, 11 estrutura; Moorburg 18, Joinville 16); comando de recálculo | (ver git log) | 00:10 → 00:55 |
 
 ## 3. Resultados (preenchido ao longo da noite)
 
@@ -22,6 +23,22 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 - Movimento (E4): lateral −11,0 ± 0,5 px/s (para a esquerda; LK −12,1 ± 0,5: concordam); vertical −7,4 ± 0,3 px/s
   (LK −7,4: concordam); câmera descontada 7,0 px/s. Tendência da área: amostra insuficiente (n efetivo 6,3).
 - Parte B (vento) e seguintes falham: Moorburg não tem data → sem ERA5, e o notebook ainda exige vento (F9 resolve).
+
+### Referências e negativos (F2)
+- **Referências de Moorburg: PROPOSTAS, não revisadas** (`data/referencia/moorburg/f<quadro>.png/.json`, status
+  "PROPOSTA — REVISAR"; folha `data/referencia/moorburg/folha_revisao.png`). 12 quadros a cada ~7 s (120 … 2580).
+  Método: máscara de contraste (saturação ≤ 50 e brilho ≥ 110, ligada ao topo da chaminé, dentro da caixa do YOLO)
+  → 10 cliques positivos no interior + 6 negativos só em céu de verdade (saturação ≥ 100) → SAM 2 (imagem) com a caixa
+  da máscara de contraste + os cliques. A 1ª versão (só pontos) deixava partes grandes de fora (IoU SAM×contraste
+  0,57–0,85); com caixa e negativos só no céu: 0,66–0,89. **Conferir primeiro o quadro 1920** (borda pontilhada na
+  parte sombreada de cima; IoU 0,66).
+- **Viés:** as referências vêm do SAM → favorecem métodos baseados no SAM; a máscara de contraste favorece limiares de cor.
+- **Recalcular depois de revisar** (corrija com `anotacao.abrir(VIDEO, [quadro], "data/referencia/moorburg", ...)`; ao
+  salvar, o .json perde o status de proposta): `python -m pluma.referencias <deteccoes.csv> data/referencia/moorburg`.
+- **Linha de base de Moorburg** (pipeline atual, sem SR) contra as propostas: IoU médio **0,910** (mín. 0,812; n = 12;
+  precisão ~0,90, recall ~0,99: o pipeline marca um pouco a mais) — **provisório (referência não revisada)**.
+- **Negativos** (`data/negativos/moorburg`, `data/negativos/joinville`): recortes sem pluma, longe da máscara dilatada,
+  classificados por cor: 13 nuvem, 10 céu, 11 estrutura (18 de Moorburg 384×384 px, 16 de Joinville 128×128 px).
 
 ## 5. Decisões tomadas sozinho (com motivo)
 

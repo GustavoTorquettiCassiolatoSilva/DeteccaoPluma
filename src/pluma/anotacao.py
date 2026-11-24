@@ -35,10 +35,12 @@ class Sam2Interativo:
         self.pred.set_image(np.ascontiguousarray(frame_rgb[..., ::-1]))  # ultralytics espera BGR
         self._id = chave
 
-    def __call__(self, pontos, rotulos):
+    def __call__(self, pontos, rotulos, caixa=None):
+        """caixa (opcional): [x1, y1, x2, y2] junto com os pontos (ajuda o SAM a cobrir objetos grandes)."""
         if not pontos:
             return None
-        r = self.pred(points=[[list(map(float, p)) for p in pontos]], labels=[list(map(int, rotulos))])[0]
+        extra = dict(bboxes=[list(map(float, caixa))]) if caixa is not None else {}
+        r = self.pred(points=[[list(map(float, p)) for p in pontos]], labels=[list(map(int, rotulos))], **extra)[0]
         if r.masks is None or len(r.masks.data) == 0:
             return None
         return r.masks.data[0].cpu().numpy().astype(bool)

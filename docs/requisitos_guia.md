@@ -22,7 +22,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 | Pergunta | Onde | Status | Fase |
 |---|---|---|---|
 | 1. Detector em diferentes iluminação, distância, contraste e fundo | notebook 05 (Joinville) | PARCIAL: um cenário | F4 (Moorburg dev × Joinville teste) |
-| 2. Segmentação consistente com a forma visível | IoU contra referências (Joinville 0,806) | PARCIAL: referências só de Joinville | F2, F4 |
+| 2. Segmentação consistente com a forma visível | IoU contra referências: Joinville 0,806 (cliques do usuário); Moorburg 0,910 (12 propostas, provisório) | PARCIAL: referências de Moorburg a revisar | F2, F4 |
 | 3. Variação de área, orientação e centroide entre quadros consecutivos | notebook 02 parte A (`atributos_aparentes.csv`, IoU com o anterior) | OK | — |
 | 4. Direção observada compatível com o vento | notebook 02 B/B2 | PARCIAL: inconclusivo em Joinville; falta direção em graus | F7 |
 | 5. SR melhora detecção/segmentação sem erros relevantes | notebook 03 (placeholder) | FALTA | F3 |
@@ -34,7 +34,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 |---|---|---|---|
 | Fonte, data, horário, local, câmera, resolução, condições de captura | `metadados` da config: Joinville completo; Moorburg completo exceto data/hora (desconhecida: registrada como pendente, sem inferir) | OK | F1 |
 | Exemplos variados da pluma | Joinville (fumaça escura, 2 trechos, zoom) + Moorburg (vapor branco, 91 s) + DEMO (1 e 2 plumas) | OK | F1 |
-| Exemplos de estruturas parecidas que não são pluma (nuvens, vapor, neblina) | — | FALTA | F2 |
+| Exemplos de estruturas parecidas que não são pluma (nuvens, vapor, neblina) | `data/negativos/` (34 recortes: 13 nuvem, 10 céu, 11 estrutura; `pluma.negativos`) | OK (medição de falsos positivos na F4) | F2 |
 | Validar com o vídeo capturado pelo aluno | `config/meu_video.yaml` (vídeo ainda não existe) | PARCIAL: ponto de entrada e revisão pendentes | F9 |
 | Coordenadas da câmera/área, horário e referência temporal | config (`camera`, `chamine`, `metadados.data_hora_local`, `fuso`) | OK | — |
 | Horários em UTC mantendo o fuso original | `wind.local_to_utc`, registro guarda os dois | OK | — |
