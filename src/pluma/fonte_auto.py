@@ -194,3 +194,29 @@ def estimar_topo_fluxo(pares_rgb, y0_fundo=0.6, pct_mov=90, frac_montante=0.03):
     xy = (float(np.median(xs[sel])), float(np.median(ys[sel])))
     return xy, dict(metodo="ponta a montante da região em movimento (fluxo óptico, câmera descontada)",
                     direcao_movimento=[float(d[0]), float(d[1])], persistencia=reg.astype(float), p_min=0.5)
+
+
+def medir_pluma(quadros_rgb, detector=None, segmentador=None, topo_xy=None, raio_frac=0.06):
+    """Tamanho da pluma (lado MENOR da caixa da máscara, px) em quadros do 1º trecho, SEMPRE (com ou sem topo dado):
+    máscaras iniciais (detector + SAM 2; sem detecção, opacidade). Com topo_xy, só a parte ligada ao topo (até
+    raio_frac × maior lado do quadro). Devolve (lado mediano ou None, info)."""
+    ms, fontes = mascaras_iniciais(quadros_rgb, detector, segmentador)
+    lados = []
+    for m in ms:
+        if topo_xy is not None:
+            H, W = m.shape
+            lab, n = ndi.label(m)
+            yy, xx = np.ogrid[:H, :W]
+            perto = (xx - topo_xy[0]) ** 2 + (yy - topo_xy[1]) ** 2 <= (raio_frac * max(H, W)) ** 2
+            ids = set(np.unique(lab[perto & m])) - {0}
+            if not ids:
+                continue
+            m = np.isin(lab, list(ids))
+        ys, xs = np.nonzero(m)
+        if xs.size:
+            lados.append(float(min(np.ptp(xs), np.ptp(ys)) + 1))
+    if not lados:
+        return None, dict(n_mascaras=len(ms), fontes=sorted(set(fontes)),
+                          motivo="nenhuma máscara inicial" + (" ligada ao topo da chaminé" if topo_xy is not None and ms else "") +
+                                 " (detecção e opacidade falharam)")
+    return float(np.median(lados)), dict(n_mascaras=len(lados), fontes=sorted(set(fontes)), lados_px=lados)

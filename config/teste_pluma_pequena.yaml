@@ -1,0 +1,25 @@
+# TESTE TEMPORÁRIO (tarefa 1 de 24/11/2026): Joinville reduzido ×4 (120x212, cópia derivada em results/derivados/) para
+# confirmar que a SR "auto" é APLICADA quando a pluma é pequena. Topo escalado ×1/4; sem cliques (feitos no original).
+modo: video
+video:
+  arquivo: results/derivados/joinville_120x212.mp4
+  fps_analise: 5
+  trechos:
+    - {t0_s: 0.0, t1_s: 4.0}
+metadados:
+  data_hora_local: "2025-11-24 08:00:00"
+  fuso: America/Sao_Paulo
+  incerteza_horario_s: 3600
+camera:
+  lat: -26.2439
+  lon: -48.8972
+  azimute_graus: rumo_chamine
+  focal_equiv_mm: 26
+chamine:
+  lat: -26.2434
+  lon: -48.8969
+  topo_xy_px: [70.5, 112.5]
+vento:
+  fonte: era5
+segmentacao:
+  sementes_dir: data/sementes/_teste_sem_cliques

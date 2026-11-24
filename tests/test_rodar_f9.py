@@ -32,3 +32,34 @@ def test_preparar_demo_gera_config_efetiva(tmp_path):
     assert config.carregar(ef)["modo"] == "demo"
     raw = yaml.safe_load(ef.read_text())
     assert raw["modo"] == "demo"
+
+
+class _DetMascara:
+    """Detector falso que já devolve a máscara (como um YOLO-seg)."""
+    def __init__(self, m):
+        self.m = m
+
+    def detect_all(self, rgb):
+        from pluma.segmentation import Detection
+        ys, xs = np.nonzero(self.m)
+        return [Detection((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), 0.9, self.m)]
+
+
+def test_medir_pluma_com_e_sem_topo():
+    m = np.zeros((200, 300), bool)
+    m[100:140, 50:250] = True                         # pluma: lado menor 40 px
+    m[10:20, 10:20] = True                            # mancha solta longe do topo
+    fr = [np.zeros((200, 300, 3), np.uint8)] * 3
+    lado, info = fa.medir_pluma(fr, _DetMascara(m), None, topo_xy=(250, 140))
+    assert lado == 40 and info["n_mascaras"] == 3 and info["fontes"] == ["deteccao"]
+    lado2, _ = fa.medir_pluma(fr, _DetMascara(m), None)      # sem topo: caixa inclui a mancha solta
+    assert lado2 == 130
+    nada, info3 = fa.medir_pluma(fr, None, None, topo_xy=(250, 140))   # quadros pretos: sem máscara
+    assert nada is None and "nenhuma máscara" in info3["motivo"]
+
+
+def test_decisao_sr_mensagens():
+    from pluma.superres import decidir
+    assert decidir("auto", 434)[1].startswith("auto: pluma com lado menor 434 px >= 64")
+    assert decidir("auto", 30)[0] and "30 px < 64" in decidir("auto", 30)[1]
+    assert decidir("auto", None) == (False, "auto: tamanho da pluma NÃO medido: sem SR")

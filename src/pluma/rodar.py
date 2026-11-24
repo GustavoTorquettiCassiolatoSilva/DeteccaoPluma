@@ -109,7 +109,6 @@ def preparar(caminho, saida=None, detector=True):
                 dec["decisoes"].append(f"{sec}.{k} = {v:.1f} px (padrão × {f:.2f}, escala da resolução)")
         # 4. topo da chaminé
         topo_cfg = (raw.get("chamine") or {}).get("topo_xy_px") if not raw.get("chamines") else "lista"
-        lado_pluma = None
         if topo_cfg is None:
             from . import fonte_auto as fa_
             from . import segmentation as seg
@@ -145,15 +144,29 @@ def preparar(caminho, saida=None, detector=True):
             raw["chamine"]["topo_xy_px"] = [round(float(xy[0]), 1), round(float(xy[1]), 1)]
             dec["decisoes"].append(f"topo da chaminé ESTIMADO em {raw['chamine']['topo_xy_px']} ({info.get('metodo')}; fontes {info.get('fontes')}): "
                                    f"CONFERIR em topo_estimado.png")
-            P = info.get("persistencia")
-            if P is not None and (P >= 0.6).any():
-                ys, xs = np.nonzero(P >= 0.6)
-                lado_pluma = float(min(np.ptp(xs), np.ptp(ys)) + 1)
-        # 5. super-resolução (auto -> sempre/nunca)
+        # 5. super-resolução (auto -> sempre/nunca): o tamanho da pluma é medido SEMPRE (com ou sem topo dado)
         if cfg["superres"]["modo"] == "auto":
+            from . import fonte_auto as fa_
+            from . import segmentation as seg
             from .superres import decidir
 
+            det = seg_ = None
+            if detector:
+                try:
+                    det, _ = seg.build_detector(cfg["deteccao"], video_path=video, api_key=os.environ.get("ROBOFLOW_API_KEY"))
+                    seg_ = seg.build_segmenter(cfg["segmentacao"], root / "modelos")
+                except Exception as e:
+                    dec["avisos"].append(f"detector indisponível para medir a pluma ({type(e).__name__}): usada só a opacidade")
+            t0, t1 = trechos[0]["t0_s"], min(trechos[0]["t1_s"], trechos[0]["t0_s"] + 4.0)
+            fr = [vid.read_frame(video, int(round((t0 + k * (t1 - t0) / 5) * fps))) for k in range(6)]
+            topo = (raw.get("chamine") or {}).get("topo_xy_px") if not raw.get("chamines") else None
+            lado_pluma, info_l = fa_.medir_pluma(fr, det, seg_, topo)
+            dec["tamanho_pluma"] = dict(lado_menor_px=lado_pluma, **{k: v for k, v in info_l.items() if k != "lados_px"})
             aplica, motivo = decidir("auto", lado_pluma, int(cfg["superres"]["limiar_pluma_px"]))
+            if lado_pluma is None:
+                motivo += f" [{info_l.get('motivo')}]"
+            else:
+                motivo += f" [mediana de {info_l['n_mascaras']} quadros do 1º trecho; máscaras por {', '.join(info_l['fontes'])}]"
             _set(raw, "superres", "modo", "sempre" if aplica else "nunca")
             dec["decisoes"].append(f"super-resolução: {'APLICADA' if aplica else 'não aplicada'} ({motivo})")
     efetiva = pasta / "config_efetiva.yaml"

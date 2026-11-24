@@ -275,7 +275,7 @@ def decidir(modo, menor_lado_pluma_px, limiar_pluma_px=64):
     if modo == "nunca":
         return False, "superres.modo = nunca"
     if menor_lado_pluma_px is None or not np.isfinite(menor_lado_pluma_px):
-        return False, "auto: tamanho da pluma desconhecido (sem detecção inicial): sem SR"
+        return False, "auto: tamanho da pluma NÃO medido: sem SR"
     if menor_lado_pluma_px < limiar_pluma_px:
         return True, f"auto: pluma com lado menor {menor_lado_pluma_px:.0f} px < {limiar_pluma_px} px"
     return False, f"auto: pluma com lado menor {menor_lado_pluma_px:.0f} px >= {limiar_pluma_px} px (SR não melhorou nos testes)"
