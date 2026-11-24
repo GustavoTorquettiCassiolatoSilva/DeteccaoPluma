@@ -3,8 +3,23 @@
 Cuidado: redes de super-resolução podem inventar textura. Por isso há (1) comparação com o
 bicúbico, (2) teste de fidelidade com referência de alta resolução e (3) vorticidade (flow.py)
 medida no vídeo, onde estruturas reais se movem de forma coerente entre quadros.
+
+E5b (noite de 23→24/11/2026), na 2ª metade do arquivo:
+Métodos: "bicubico" (base), "swinir" (SwinIR clássico ×4, orientado a fidelidade) e "realesrgan" (Real-ESRGAN ×4plus,
+perceptual: pode inventar detalhe). Pesos dos releases oficiais no GitHub, carregados com
+torch.load(weights_only=True) e montados pelo pacote spandrel (PyPI); nenhum código baixado é executado.
+OpenCV dnn_superres ficou de fora: exige opencv-contrib-python, que conflita com o opencv-python instalado.
+
+Protocolo de avaliação (§5): degradar o original (desfoque leve + redução ×4 + compressão H.264), ampliar e comparar
+com o original (PSNR/SSIM no recorte da pluma, mapa de diferença, energia de alta frequência = detalhe inventado);
+depois detecção/segmentação com e sem SR nas MESMAS imagens. A imagem original e a ampliada ficam ligadas
+(mesmo quadro, mesma caixa, fator e método no registro).
 """
 from __future__ import annotations
+
+import subprocess
+import tempfile
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -91,3 +106,119 @@ def evaluate_sr_effect(hr_frames, ref_masks, segment_fn, upscaler, s):
         if a is not None and b is not None:
             rows[-1]["diferenca_vs_bicubico"] = 1 - float((a & b).sum() / max((a | b).sum(), 1))
     return pd.DataFrame(rows)
+
+
+# ======================================================================= E5b: modelos públicos e protocolo
+PESOS = {
+    "swinir": dict(arquivo="001_classicalSR_DF2K_s64w8_SwinIR-M_x4.pth",
+                   url="https://github.com/JingyunLiang/SwinIR/releases/download/v0.0/001_classicalSR_DF2K_s64w8_SwinIR-M_x4.pth",
+                   sha256="4e78e33f22c1aa8a773db0cf4a7381bae97c2362c717f155439ebc690cbd9215"),
+    "realesrgan": dict(arquivo="RealESRGAN_x4plus.pth",
+                       url="https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
+                       sha256="4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1"),
+}
+METODOS = ("bicubico", "swinir", "realesrgan")
+
+
+def carregar(metodo, pasta_modelos):
+    """Modelo spandrel (CPU, eval) com o state_dict lido por torch.load(weights_only=True). Confere o SHA-256."""
+    import hashlib
+
+    import torch
+    from spandrel import ModelLoader
+
+    info = PESOS[metodo]
+    p = Path(pasta_modelos) / info["arquivo"]
+    if not p.exists():
+        raise FileNotFoundError(f"pesos de {metodo} ausentes: baixe {info['url']} para {p}")
+    h = hashlib.sha256(p.read_bytes()).hexdigest()
+    if h != info["sha256"]:
+        raise ValueError(f"SHA-256 de {p.name} não confere ({h[:12]}…): arquivo diferente do release oficial.")
+    sd = torch.load(p, map_location="cpu", weights_only=True)
+    m = ModelLoader().load_from_state_dict(sd)
+    m.eval()
+    return m
+
+
+def ampliar(rgb, metodo="bicubico", modelo=None, escala=4, tile=64, sobra=8):
+    """Imagem RGB uint8 ampliada ×escala. Modelos em blocos tile×tile com sobreposição `sobra` (memória limitada)."""
+    H, W = rgb.shape[:2]
+    if metodo == "bicubico":
+        return cv2.resize(rgb, (W * escala, H * escala), interpolation=cv2.INTER_CUBIC)
+    import torch
+
+    x = torch.from_numpy(rgb.astype(np.float32) / 255).permute(2, 0, 1)[None]
+    out = torch.zeros(1, 3, H * escala, W * escala)
+    peso = torch.zeros_like(out)
+    passo = tile - 2 * sobra
+    with torch.no_grad():
+        for y0 in range(0, max(H - 2 * sobra, 1), passo):
+            for x0 in range(0, max(W - 2 * sobra, 1), passo):
+                ya, xa = min(y0, max(H - tile, 0)), min(x0, max(W - tile, 0))
+                b = x[..., ya:ya + tile, xa:xa + tile]
+                y = modelo(b).clamp(0, 1)
+                out[..., ya * escala:(ya + b.shape[2]) * escala, xa * escala:(xa + b.shape[3]) * escala] += y
+                peso[..., ya * escala:(ya + b.shape[2]) * escala, xa * escala:(xa + b.shape[3]) * escala] += 1
+    return (out / peso.clamp(min=1))[0].permute(1, 2, 0).numpy().__mul__(255).round().clip(0, 255).astype(np.uint8)
+
+
+def degradar(rgb, fator=4, sigma=0.8):
+    """Desfoque gaussiano leve + redução por área (simula captura de baixa resolução)."""
+    H, W = rgb.shape[:2]
+    b = cv2.GaussianBlur(rgb, (0, 0), sigma) if sigma else rgb
+    return cv2.resize(b, (W // fator, H // fator), interpolation=cv2.INTER_AREA)
+
+
+def comprimir_h264(quadros, crf=28, fps=5):
+    """Passa a lista de quadros RGB por H.264 (libx264, yuv420p) e devolve os quadros decodificados (compressão realista)."""
+    from .saida_video import ffmpeg_exe
+
+    H, W = quadros[0].shape[:2]
+    Hp, Wp = H + H % 2, W + W % 2
+    with tempfile.TemporaryDirectory() as d:
+        mp4 = Path(d) / "c.mp4"
+        cmd = [ffmpeg_exe(), "-y", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+               "-s", f"{Wp}x{Hp}", "-r", str(fps), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(crf), str(mp4)]
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+        for q in quadros:
+            p.stdin.write(np.ascontiguousarray(cv2.copyMakeBorder(q, 0, Hp - H, 0, Wp - W, cv2.BORDER_REPLICATE)).tobytes())
+        p.stdin.close()
+        if p.wait():
+            raise RuntimeError("ffmpeg falhou na compressão H.264")
+        cap, out = cv2.VideoCapture(str(mp4)), []
+        while True:
+            ok, f = cap.read()
+            if not ok:
+                break
+            out.append(cv2.cvtColor(f, cv2.COLOR_BGR2RGB)[:H, :W])
+        cap.release()
+    return out
+
+
+def metricas(sr, hr):
+    """PSNR e SSIM (luminância) e razão de energia de alta frequência sr/hr (Laplaciano): > 1 = detalhe a mais
+    (possível invenção), < 1 = suavizado."""
+    from skimage.metrics import peak_signal_noise_ratio, structural_similarity
+
+    a = cv2.cvtColor(sr, cv2.COLOR_RGB2GRAY)
+    b = cv2.cvtColor(hr, cv2.COLOR_RGB2GRAY)
+    ea = float(cv2.Laplacian(a, cv2.CV_32F).var())
+    eb = float(cv2.Laplacian(b, cv2.CV_32F).var())
+    return dict(psnr=float(peak_signal_noise_ratio(b, a, data_range=255)), ssim=float(structural_similarity(b, a, data_range=255)),
+                alta_freq_razao=ea / eb if eb > 0 else np.nan)
+
+
+def regiao(caixa, shape, margem=0.15, multiplo=4):
+    """Caixa dilatada por `margem` (fração), recortada ao quadro e alinhada a `multiplo` px (fator da SR)."""
+    H, W = shape[:2]
+    x1, y1, x2, y2 = caixa
+    dx, dy = margem * (x2 - x1), margem * (y2 - y1)
+    x1, y1 = max(0, int(x1 - dx)) // multiplo * multiplo, max(0, int(y1 - dy)) // multiplo * multiplo
+    x2, y2 = min(W, int(np.ceil((x2 + dx) / multiplo) * multiplo)), min(H, int(np.ceil((y2 + dy) / multiplo) * multiplo))
+    return x1, y1, x2, y2
+
+
+def precisa_sr(menor_lado_pluma_px, largura_video_px, limiar_pluma_px=64, limiar_video_px=640):
+    """Regra do modo `auto`: SR quando a pluma tem menor lado < limiar_pluma_px OU o vídeo tem largura < limiar_video_px.
+    Os limiares são declarados na config e justificados pelos testes da F3 (docs/metodologia.md)."""
+    return bool(menor_lado_pluma_px < limiar_pluma_px or largura_video_px < limiar_video_px)

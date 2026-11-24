@@ -1,0 +1,74 @@
+# Teste/DESENVOLVIMENTO de imagem e detecção: pluma branca da usina a carvão de Moorburg (Hamburgo, Alemanha).
+# Vídeo da Wikimedia Commons, "File:Moorburg.webm", autor Cvoelker, licença CC BY 4.0 (citar autor e licença).
+# Escolhas e ajustes de método são feitos AQUI (desenvolvimento); o desempenho final é relatado em Joinville
+# (config/exemplo.yaml) e depois no vídeo do usuário (guia §2, §4, §5). Cada valor diz de onde veio.
+modo: video
+
+video:
+  arquivo: data/moorburg_2017_commons.webm   # 1920x1080, VP8, 359/12 ≈ 29,92 fps, 91,56 s (ffprobe); sha256 no registro
+  fps_analise: 1                # 1 quadro/s (vídeo longo em full HD; CPU e 7 GB de RAM)
+  trechos:                      # medido (camera.motion a cada 0,5 s, 52 s de CPU): deriva lenta, mediana 3,4 px por 0,5 s,
+    - {t0_s: 0.0, t1_s: 90.7}   # máx. 11,5 px; pelo critério de Joinville (<= 6 px por 0,1 s) o vídeo inteiro é estável.
+                                # A deriva acumulada é seguida pelo registro por quadro (topo da chaminé).
+  regiao_fixa_y0_frac: 0.4      # prédios, torre de transmissão e chaminé ficam abaixo de 40% da altura
+
+metadados:
+  fonte: "Wikimedia Commons, File:Moorburg.webm, autor Cvoelker, CC BY 4.0 (enviado em 22/12/2017)"
+  local: "Kraftwerk Moorburg (usina a carvão, Hamburgo-Moorburg, Alemanha), visto do dique ao norte/noroeste, perto do Kattwyk"
+  camera: "modelo desconhecido; 1920x1080, ~29,92 fps, 91,6 s; câmera quase parada (deriva leve), sem zoom aparente"
+  resolucao_fps: "1920x1080, 359/12 fps (WebM VP8 do Commons)"
+  condicoes_de_captura: "dia de sol, céu azul com cúmulos ao fundo (exemplos negativos); pluma BRANCA (vapor condensado) mais clara que o céu, saindo da chaminé treliçada e indo para a esquerda da imagem"
+  data_hora_local: null         # DESCONHECIDA: upload 22/12/2017; cena de verão; usina operou de 28/02/2015 a 07/07/2021
+  fuso: Europe/Berlin
+  incerteza_horario_s: null
+  hipoteses:
+    - "Data/hora desconhecidas: ERA5 = pendente (não se infere a data pelo vento, o que seria circular)."
+    - "Fonte da pluma = a CHAMINÉ treliçada escura (topo em x=1477, y=320 px no quadro 0), não a torre de resfriamento híbrida (fora do quadro). A pluma é vapor branco: Beer-Lambert por transmitância não vale (só contraste)."
+    - "Rumo da câmera refinado por marco: torre de transmissão 50Hertz nº 490 (OSM node 2271029596, 53,49028 N 9,94755 E; 260 m da câmera no rumo 157,0°) aparece em x≈1132 px, 6,3° à direita do centro com HFOV 63° -> eixo ≈ 150,7° (verdadeiro). A altura aparente da torre (~345 px ≈ 58 m a 260 m) confirma o HFOV suposto. O rumo 'SSE' do Commons (157,5° ± 11,25°) é compatível."
+    - "Campo de visão: HFOV 63° (focal equivalente ~26 mm, celular comum), hipótese; ±8° muda o rumo refinado em ~±1° e o rumo da chaminé em ~±3°."
+    - "Posição da chaminé NÃO medida: rumo ≈ 169° ± 4° (x=1477 px, 18,3° à direita do eixo) e distância ≈ 330 m se a altura visível for ~137 m (pode ser 230-1000 m conforme altura e FOV). O OpenStreetMap não tem a chaminé da usina (desativada em 2021); as chaminés do OSM a ~1 km no rumo 158-161° não batem com o quadro. Por isso chamine.lat/lon = null e as medidas ficam em PIXELS (sem escala calibrada)."
+    - "Coordenadas da câmera do {{Location}} do Commons (53,49243 N, 9,946017 E), precisão desconhecida (adotado ±50 m)."
+
+camera:
+  lat: 53.49243                 # {{Location}} do Commons
+  lon: 9.946017
+  incerteza_posicao_m: 50       # hipótese (precisão do Commons desconhecida)
+  azimute_graus: 150.7          # refinado pela torre 490 (ver hipóteses); Commons diz só "SSE"
+  azimute_referencia: verdadeiro
+  sigma_azimute_graus: 4.0      # pixel da torre ± HFOV ± posição da câmera
+  hfov_graus: 63                # hipótese
+  focal_equiv_mm: null
+
+chamine:
+  lat: null                     # não medida (ver hipóteses)
+  lon: null
+  incerteza_posicao_m: null
+  topo_xy_px: [1477, 320]       # medido no quadro 0 (saída da chaminé)
+  altura_m: null
+  altura_px: null
+  topo_m: null
+
+vento:
+  fonte: manual                 # sem data: ERA5 pendente
+  u_m_s: null
+  v_m_s: null
+  incerteza_rel: 0.30
+
+deteccao:
+  detector: roboflow
+  roboflow_url: https://serverless.roboflow.com/gustavo-cassiolato-unifesp-br/workflows/smoke-plume-from-chimney-vsmoke-plume-from-chimney-tu9hz-2-yolo26s-t1-logic
+
+segmentacao:
+  segmentador: sam2
+  pesos_sam: sam2.1_b.pt
+  prompt: interior
+  pos_processamento: largest
+  modo: video
+  passo_video: 30               # 1 fps na propagação = passo da análise (91 s em full HD na CPU; 15 = 2 fps dobra o tempo)
+  sementes: [deteccao, cliques] # SAM 3 (3,4 GB) não cabe com ~2 GB livres; testado à parte na F4
+  sementes_dir: data/sementes/moorburg_2017_commons
+
+analise:
+  incerteza_rel_escala: 0.30
+  referencia_dir: data/referencia/moorburg   # PROPOSTAS (F2) - REVISAR
+  quadros_referencia: []

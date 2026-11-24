@@ -8,6 +8,20 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 | Fase | Situação | Commit | Hora (Brasília) |
 |---|---|---|---|
 | F0 Preparação e requisitos do guia | feita: ambiente conferido, pytest 136 OK, DEMO K = 1,96, `docs/requisitos_guia.md` criado, definição de pluma na metodologia §0 | (ver git log) | 23:31 → 23:50 |
+| F1 Moorburg configurado | feita: fonte = chaminé (vapor branco), rumo 150,7° ± 4° por marco, `config/teste_moorburg.yaml`, vídeo inteiro estável, linha de base (pipeline atual, sem SR): semente automática por detecção aceita, máscara em 91/91 quadros, IoU com o anterior 0,93; parte B falha sem vento (resolver na F9) | (ver git log) | 23:50 → 00:10 |
+
+## 3. Resultados (preenchido ao longo da noite)
+
+### Moorburg, linha de base (F1; pipeline atual sem SR; results/pluma-20261124T024150Z)
+- Vídeo 1920×1080, 29,92 fps, 91,6 s; analisado a 1 fps (91 quadros); propagação do SAM 2 a 1 fps (passo 30).
+- Câmera: deriva lenta (mediana 3,4 px por 0,5 s; máx. 11,5; acumulada até 103 px no topo da chaminé, seguida pelo
+  registro); pelo critério de Joinville o vídeo inteiro é um trecho estável.
+- YOLO atual (Roboflow) em 7 quadros de teste: pluma detectada em 7/7 (confiança 0,49–0,90), nenhuma caixa nas nuvens.
+  Semente automática por detecção no quadro do meio (1350): aceita (12,6% do quadro). Sem cliques.
+- Máscara do SAM 2 em 91/91 quadros; IoU com o quadro anterior: mediana 0,93; área ~13% do quadro.
+- Movimento (E4): lateral −11,0 ± 0,5 px/s (para a esquerda; LK −12,1 ± 0,5: concordam); vertical −7,4 ± 0,3 px/s
+  (LK −7,4: concordam); câmera descontada 7,0 px/s. Tendência da área: amostra insuficiente (n efetivo 6,3).
+- Parte B (vento) e seguintes falham: Moorburg não tem data → sem ERA5, e o notebook ainda exige vento (F9 resolve).
 
 ## 5. Decisões tomadas sozinho (com motivo)
 
@@ -21,3 +35,20 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
    quadros, nada de vídeo inteiro ampliado, nada de pesos grandes novos), orçamento de ~1,5 GB para toda a noite e
    **parada de geração se o espaço livre cair abaixo de 6 GB**. `df -h` conferido no início de cada fase. Não apaguei
    nada (regra 17).
+3. **Super-resolução sem rodar código baixado (regra 10).** A arquitetura do SwinIR só existe como código-fonte no GitHub;
+   importá-la seria executar código baixado. Usei o pacote **`spandrel` 0.4.2 do PyPI** (instala só `einops` e
+   `safetensors`; o torch não muda), que monta SwinIR/Real-ESRGAN a partir dos pesos. Os pesos são lidos por mim com
+   `torch.load(..., weights_only=True)` e conferidos por SHA-256 (`superres.PESOS`). OpenCV `dnn_superres` ficou de fora:
+   exige `opencv-contrib-python`, que conflita com o `opencv-python` instalado.
+4. **Fonte e rumo de Moorburg.** A pluma sai da chaminé treliçada (não da torre de resfriamento) e é vapor branco. O
+   OpenStreetMap não tem a chaminé da usina (desativada em 2021); as chaminés do OSM a ~1 km no rumo 158–161° não batem com
+   o quadro. Rumo da câmera refinado por marco (torre de transmissão 50Hertz nº 490 do OSM, a 260 m no rumo 157,0°):
+   **150,7° ± 4°** (HFOV suposto 63°, confirmado pela altura aparente da torre). Chaminé: rumo ≈ 169° ± 4°, distância só
+   estimada (~330 m se a altura visível for ~137 m) → `chamine.lat/lon = null`, medidas de Moorburg em pixels.
+
+## 6. Problemas
+
+### Resolvidos (críticos)
+- **Sobrescrevi sem querer `src/pluma/superres.py` do beta** (F3) ao criar o módulo de SR: o arquivo já existia. Restaurei
+  o conteúdo original do git e acrescentei o código novo no fim; os testes antigos de SR (`test_metrics_flow_superres.py`,
+  `test_escopo_professora.py`, 14) passam. Conferi que nenhum outro arquivo criado na noite existia antes.

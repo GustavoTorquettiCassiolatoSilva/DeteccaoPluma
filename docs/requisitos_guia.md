@@ -14,8 +14,8 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 | Acompanhar posição e forma no tempo | `tracking.consecutive_table`, `plumas` (IDs), `flow.movimento` (E4) | OK | — |
 | Associar a coordenadas, horários e meteorologia | `geometry`, `wind`, `era5`, `observado`, config | OK (Joinville); Moorburg sem data | F1 |
 | Comparar a evolução visual com o vento | notebook 02 parte B/B2 (lado, fluxo lateral por trecho × ERA5/estações) | PARCIAL: direção em graus a partir do vídeo e regra "inconclusivo" pendentes | F7 |
-| Avaliar desempenho e limites em cenários diferentes | Joinville + DEMO | PARCIAL: só um vídeo real | F1–F4 (Moorburg) |
-| Definir o que é pluma e quais variações visuais entram | definição só implícita na anotação (metodologia §3) | PARCIAL | F0 (escrita agora) |
+| Avaliar desempenho e limites em cenários diferentes | Joinville (fumaça escura, céu nublado, câmera na mão) + Moorburg (vapor branco, céu azul com cúmulos, câmera quase parada, full HD) + DEMO | PARCIAL: Moorburg configurado e com linha de base (F1); comparação nas fases seguintes | F1–F4 |
+| Definir o que é pluma e quais variações visuais entram | `docs/metodologia.md` §0 | OK | F0 |
 
 ## §2 Perguntas de pesquisa (respondidas com dados independentes)
 
@@ -32,8 +32,8 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 
 | Exigência | Onde | Status | Fase |
 |---|---|---|---|
-| Fonte, data, horário, local, câmera, resolução, condições de captura | `metadados` da config (Joinville completo) | PARCIAL: Moorburg sem config | F1 |
-| Exemplos variados da pluma | Joinville (2 trechos, zoom) | PARCIAL | F1 (Moorburg) |
+| Fonte, data, horário, local, câmera, resolução, condições de captura | `metadados` da config: Joinville completo; Moorburg completo exceto data/hora (desconhecida: registrada como pendente, sem inferir) | OK | F1 |
+| Exemplos variados da pluma | Joinville (fumaça escura, 2 trechos, zoom) + Moorburg (vapor branco, 91 s) + DEMO (1 e 2 plumas) | OK | F1 |
 | Exemplos de estruturas parecidas que não são pluma (nuvens, vapor, neblina) | — | FALTA | F2 |
 | Validar com o vídeo capturado pelo aluno | `config/meu_video.yaml` (vídeo ainda não existe) | PARCIAL: ponto de entrada e revisão pendentes | F9 |
 | Coordenadas da câmera/área, horário e referência temporal | config (`camera`, `chamine`, `metadados.data_hora_local`, `fuso`) | OK | — |
