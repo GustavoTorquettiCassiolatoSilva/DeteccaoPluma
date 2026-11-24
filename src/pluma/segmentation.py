@@ -72,6 +72,47 @@ class RoboflowDetector:
         return sorted(out, key=lambda d: -d.conf)
 
 
+class RoboflowModeloDetector:
+    """Modelo PÚBLICO hospedado no Roboflow Universe (API detect.roboflow.com/<projeto>/<versão>), ex.:
+    "chimney-pgkuy/1" ou "smoke-detection-cp8ei/2". Só as classes que contêm `classe` (padrão "smoke") contam
+    como pluma; as outras (chaminé, fogo, nuvem) são ignoradas. A chave vem de ROBOFLOW_API_KEY, nunca do código."""
+
+    def __init__(self, modelo_id, api_key, classe="smoke", conf_min=0.0, timeout=120, retries=2):
+        if not modelo_id or not api_key:
+            raise ValueError("Defina deteccao.roboflow_modelo (projeto/versão) e ROBOFLOW_API_KEY.")
+        self.modelo_id, self.api_key, self.classe = modelo_id, api_key, classe.lower()
+        self.conf_min, self.timeout, self.retries = conf_min, timeout, retries
+
+    def __call__(self, frame_rgb):
+        return _melhor(self.detect_all(frame_rgb))
+
+    def detect_all(self, frame_rgb):
+        import requests
+
+        ok, buf = cv2.imencode(".jpg", cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 92])
+        for attempt in range(self.retries + 1):
+            try:
+                r = requests.post(f"https://detect.roboflow.com/{self.modelo_id}",
+                                  params=dict(api_key=self.api_key, confidence=int(round(100 * self.conf_min))),
+                                  data=base64.b64encode(buf).decode(), timeout=self.timeout,
+                                  headers={"Content-Type": "application/x-www-form-urlencoded"})
+                r.raise_for_status()
+                preds = r.json().get("predictions", [])
+                break
+            except Exception:
+                if attempt == self.retries:
+                    raise
+                time.sleep(2**attempt)
+        out = []
+        for p in preds:
+            c = float(p.get("confidence", 0))
+            if c < self.conf_min or self.classe not in str(p.get("class", "")).lower():
+                continue
+            xc, yc, w, h = (float(p[k]) for k in ("x", "y", "width", "height"))
+            out.append(Detection((xc - w / 2, yc - h / 2, xc + w / 2, yc + h / 2), c))
+        return sorted(out, key=lambda d: -d.conf)
+
+
 class UltralyticsDetector:
     """YOLO local (pesos .pt). Se o modelo for -seg, já devolve a máscara (dispensa o SAM 2)."""
 
@@ -293,6 +334,10 @@ def build_detector(det: dict, video_path=None, background=None, tau=None, api_ke
     if kind == "roboflow":
         return (RoboflowDetector(det["roboflow_url"], api_key, conf_min=float(det["conf_min"])),
                 dict(detector="roboflow", url=det["roboflow_url"], envio="JPEG q=92", conf_min=float(det["conf_min"])))
+    if kind == "roboflow_modelo":
+        return (RoboflowModeloDetector(det["roboflow_modelo"], api_key, conf_min=float(det["conf_min"])),
+                dict(detector="roboflow_modelo", modelo=det["roboflow_modelo"], classe="smoke", envio="JPEG q=92",
+                     conf_min=float(det["conf_min"])))
     if kind == "ultralytics":
         w = det["pesos_yolo"]
         if not w or not Path(w).exists():

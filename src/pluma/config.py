@@ -77,8 +77,9 @@ PADRAO = {
     },
     "ambiente": {"temperatura_C": None, "orvalho_C": None},
     "deteccao": {
-        "detector": "roboflow",            # "roboflow", "ultralytics", "sam3_texto" (sem YOLO) ou "fundo" (DEMO)
+        "detector": "roboflow",            # "roboflow" (workflow do usuário), "roboflow_modelo" (público do Universe), "ultralytics", "sam3_texto" ou "fundo" (DEMO)
         "roboflow_url": None,              # a chave vem de ROBOFLOW_API_KEY (variável ou Secrets)
+        "roboflow_modelo": None,           # detector "roboflow_modelo": modelo público do Universe, ex.: "chimney-pgkuy/1"
         "pesos_yolo": None,                # .pt para "ultralytics"
         "conf_min": 0.25,
     },
@@ -107,6 +108,12 @@ PADRAO = {
         "max_gap_s": 2.0,                  # sem observação por mais que isso, a trilha termina (não se interpola)
         "dist_fragmento_px": 15.0,         # pedaço solto a até isso (px × zoom) de uma pluma = fragmento dela (fora da máscara)
         "min_obs": 3,                      # pluma sem chaminé vista em menos quadros que isso = transitória (só contada)
+    },
+    "superres": {                          # super-resolução ANTES da detecção (pluma.superres; testes da F3 em docs/metodologia.md)
+        "modo": "auto",                    # "auto" (só quando a pluma é pequena), "sempre" ou "nunca"
+        "metodo": "swinir",                # "swinir" (fiel) ou "bicubico"; Real-ESRGAN foi rejeitado (inventa detalhe)
+        "limiar_pluma_px": 64,             # auto: SR quando o lado menor da pluma (1ª detecção) < isto
+        "fator": 4,
     },
     "fluxo": {                             # movimento aparente pelo fluxo óptico (pluma.flow.movimento), por trecho
         "par": "analise",                  # "analise" (quadros analisados consecutivos; escolhido no DEMO, experimentos/e4_intervalo_par.py) ou "curto" (~dt_curto_s)
@@ -148,12 +155,14 @@ _ESCOLHAS = {
     ("modo",): ("video", "demo"),
     ("camera", "azimute_referencia"): ("magnetico", "verdadeiro"),
     ("vento", "fonte"): ("era5", "manual"),
-    ("deteccao", "detector"): ("roboflow", "ultralytics", "sam3_texto", "fundo"),
+    ("deteccao", "detector"): ("roboflow", "roboflow_modelo", "ultralytics", "sam3_texto", "fundo"),
     ("segmentacao", "segmentador"): ("sam2", "nenhum"),
     ("segmentacao", "prompt"): ("interior", "centro", "caixa"),
     ("segmentacao", "pos_processamento"): ("none", "largest", "full"),
     ("segmentacao", "modo"): ("video", "quadro"),
     ("segmentacao", "semente_quadro"): ("meio", "inicio"),
+    ("superres", "modo"): ("auto", "sempre", "nunca"),
+    ("superres", "metodo"): ("swinir", "bicubico", "realesrgan"),
 }
 _CAMINHOS = (("video", "arquivo"), ("vento", "era5_arquivo"), ("vento", "era5_dir"), ("vento", "inmet_dir"), ("vento", "metar_dir"),
              ("analise", "referencia_dir"),

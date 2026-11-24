@@ -10,6 +10,7 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 | F0 Preparação e requisitos do guia | feita: ambiente conferido, pytest 136 OK, DEMO K = 1,96, `docs/requisitos_guia.md` criado, definição de pluma na metodologia §0 | (ver git log) | 23:31 → 23:50 |
 | F1 Moorburg configurado | feita: fonte = chaminé (vapor branco), rumo 150,7° ± 4° por marco, `config/teste_moorburg.yaml`, vídeo inteiro estável, linha de base (pipeline atual, sem SR): semente automática por detecção aceita, máscara em 91/91 quadros, IoU com o anterior 0,93; parte B falha sem vento (resolver na F9) | (ver git log) | 23:50 → 00:10 |
 | F2 Referências e negativos | feita: 12 referências PROPOSTAS de Moorburg (SAM 2 com caixa + cliques automáticos a partir da máscara de contraste) + folha de revisão; 34 negativos (13 nuvem, 10 céu, 11 estrutura; Moorburg 18, Joinville 16); comando de recálculo | (ver git log) | 00:10 → 00:55 |
+| F3 Super-resolução antes da detecção | feita: SwinIR e Real-ESRGAN (pesos oficiais, `weights_only`), protocolo §5 em Moorburg; SR não muda a segmentação com pluma grande, ajuda (robustez) com pluma pequena; Real-ESRGAN rejeitado (inventa detalhe); `superres: auto` (SwinIR se lado menor < 64 px), `DetectorComSR`, notebook 03 sem placeholder | (ver git log) | 00:55 → 00:30 (o relógio da máquina marca 00:30; minhas estimativas de hora antes estavam adiantadas) |
 
 ## 3. Resultados (preenchido ao longo da noite)
 
@@ -39,6 +40,27 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
   precisão ~0,90, recall ~0,99: o pipeline marca um pouco a mais) — **provisório (referência não revisada)**.
 - **Negativos** (`data/negativos/moorburg`, `data/negativos/joinville`): recortes sem pluma, longe da máscara dilatada,
   classificados por cor: 13 nuvem, 10 céu, 11 estrutura (18 de Moorburg 384×384 px, 16 de Joinville 128×128 px).
+
+### Super-resolução (F3; results/superres-20261124T031257Z; detalhes em docs/metodologia.md §10)
+| Fidelidade (recorte da pluma, 4 quadros) | PSNR | SSIM | alta freq./original |
+|---|---|---|---|
+| bicúbico | 30,76 dB | 0,923 | 0,05 |
+| SwinIR ×4 | **31,86 dB** | **0,927** | 0,69 |
+| Real-ESRGAN ×4 | 30,35 dB | 0,923 | **1,36** (inventa detalhe) |
+
+| Segmentação YOLO + SAM 2, IoU (ref. provisória) | pluma grande (BR ×4) | pluma pequena (BR ×16, 23–35 px) |
+|---|---|---|
+| original (alta) | 0,940 | — |
+| baixa resolução nativa | 0,936 | 0,677 (detectou 5/6) |
+| bicúbico | 0,936 | 0,716 (1 quadro IoU 0) |
+| SwinIR | 0,942 | **0,859** (mín. 0,80) |
+| Real-ESRGAN | 0,945 | — |
+
+- Diferenças com pluma grande dentro do ruído (SwinIR − bicúbico +0,006 ± 0,007, n = 4); com pluma pequena +0,14 ± 0,36
+  (n = 6; ganho de robustez dominado por 1 quadro). **Resposta à pergunta 5 do guia (provisória, desenvolvimento):** a SR
+  não melhora quando a pluma já tem muitos pixels; com pluma de ~25–35 px o SwinIR evitou falhas; o Real-ESRGAN introduz
+  detalhe falso e não deve ser usado para medir.
+- Falsos positivos do YOLO atual em 10 recortes de cúmulos: 5/10 no original; 3–4/10 após degradar e ampliar.
 
 ## 5. Decisões tomadas sozinho (com motivo)
 

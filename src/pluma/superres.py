@@ -222,3 +222,60 @@ def precisa_sr(menor_lado_pluma_px, largura_video_px, limiar_pluma_px=64, limiar
     """Regra do modo `auto`: SR quando a pluma tem menor lado < limiar_pluma_px OU o vídeo tem largura < limiar_video_px.
     Os limiares são declarados na config e justificados pelos testes da F3 (docs/metodologia.md)."""
     return bool(menor_lado_pluma_px < limiar_pluma_px or largura_video_px < limiar_video_px)
+
+
+class DetectorComSR:
+    """Super-resolução ANTES da detecção (E5b), como um detector: (1) bicúbico ×fator do quadro inteiro (barato) para
+    achar a região da pluma; (2) SR (`metodo`) só nessa região, colada no bicúbico; (3) detecção e segmentação (SAM 2
+    na caixa) na imagem ampliada; (4) caixa e MÁSCARA devolvidas na resolução ORIGINAL (Detection.mask preenchida, que
+    o pipeline usa no lugar de segmentar de novo). Sem detecção no passo (1), devolve o detector puro no original.
+    `ultimo` guarda a região, o método e o tempo da última chamada (registro: original e ampliada ligadas)."""
+
+    def __init__(self, detector, modelo, segmentador=None, prompt="interior", fator=4, margem=0.10, metodo="swinir"):
+        self.det, self.modelo, self.seg, self.prompt = detector, modelo, segmentador, prompt
+        self.fator, self.margem, self.metodo = fator, margem, metodo
+        self.ultimo = None
+
+    def __call__(self, frame_rgb):
+        ds = self.detect_all(frame_rgb)
+        return max(ds, key=lambda d: d.conf) if ds else None
+
+    def detect_all(self, frame_rgb):
+        import time
+
+        from .segmentation import Detection, segment_in_box
+
+        F = self.fator
+        H, W = frame_rgb.shape[:2]
+        base = ampliar(frame_rgb, "bicubico", escala=F)
+        d0 = self.det.detect_all(base)
+        if not d0:
+            self.ultimo = dict(aplicado=False, motivo="sem detecção no bicúbico")
+            return self.det.detect_all(frame_rgb)
+        b = max(d0, key=lambda d: d.conf).box
+        x1, y1, x2, y2 = regiao([v / F for v in b], frame_rgb.shape, margem=self.margem, multiplo=1)
+        t = time.time()
+        img = base.copy()
+        img[y1 * F:y2 * F, x1 * F:x2 * F] = ampliar(frame_rgb[y1:y2, x1:x2], self.metodo, self.modelo, F)
+        self.ultimo = dict(aplicado=True, metodo=self.metodo, fator=F, regiao_original=[x1, y1, x2, y2], tempo_s=time.time() - t)
+        out = []
+        for d in self.det.detect_all(img):
+            m = None
+            if self.seg is not None:
+                mm = segment_in_box(img, d.box, self.seg, self.prompt)
+                m = None if mm is None else cv2.resize(mm.astype(np.uint8), (W, H), interpolation=cv2.INTER_AREA) > 0
+            out.append(Detection(tuple(v / F for v in d.box), d.conf, m))
+        return sorted(out, key=lambda d: -d.conf)
+
+
+def decidir(modo, menor_lado_pluma_px, limiar_pluma_px=64):
+    """modo "sempre" | "nunca" | "auto" (SR quando o lado menor da pluma < limiar_pluma_px). Devolve (aplica, motivo)."""
+    if modo == "sempre":
+        return True, "superres.modo = sempre"
+    if modo == "nunca":
+        return False, "superres.modo = nunca"
+    if menor_lado_pluma_px is None or not np.isfinite(menor_lado_pluma_px):
+        return False, "auto: tamanho da pluma desconhecido (sem detecção inicial): sem SR"
+    if menor_lado_pluma_px < limiar_pluma_px:
+        return True, f"auto: pluma com lado menor {menor_lado_pluma_px:.0f} px < {limiar_pluma_px} px"
+    return False, f"auto: pluma com lado menor {menor_lado_pluma_px:.0f} px >= {limiar_pluma_px} px (SR não melhorou nos testes)"

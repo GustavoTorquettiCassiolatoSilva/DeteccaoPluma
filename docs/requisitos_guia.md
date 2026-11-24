@@ -25,7 +25,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 | 2. Segmentação consistente com a forma visível | IoU contra referências: Joinville 0,806 (cliques do usuário); Moorburg 0,910 (12 propostas, provisório) | PARCIAL: referências de Moorburg a revisar | F2, F4 |
 | 3. Variação de área, orientação e centroide entre quadros consecutivos | notebook 02 parte A (`atributos_aparentes.csv`, IoU com o anterior) | OK | — |
 | 4. Direção observada compatível com o vento | notebook 02 B/B2 | PARCIAL: inconclusivo em Joinville; falta direção em graus | F7 |
-| 5. SR melhora detecção/segmentação sem erros relevantes | notebook 03 (placeholder) | FALTA | F3 |
+| 5. SR melhora detecção/segmentação sem erros relevantes | F3 (`experimentos/f3_superres*.py`, notebook 03, metodologia §10): sem ganho com pluma grande; SwinIR evita falhas com pluma de 23–35 px; Real-ESRGAN inventa detalhe | PARCIAL: respondida em Moorburg (desenvolvimento, ref. provisória); teste em Joinville na F4 | F3, F4 |
 | Avaliação em dados independentes (sem separar quadros semelhantes) | sementes fora da média (notebook 05) | PARCIAL | F2, F6, F8 |
 
 ## §3 Dados e metadados
@@ -53,10 +53,10 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 |---|---|---|---|
 | Registrar cada transformação | registro (`transformacoes`: amostragem, BGR→RGB, JPEG do Roboflow) | OK | — |
 | Manter cópia dos dados originais | `data/` intocado; cache derivado em `results/` | OK | — |
-| SR: original e ampliada vinculadas | — | FALTA | F3 |
-| Comparar com e sem SR nas mesmas imagens | — | FALTA | F3 |
-| Avaliar detecção e segmentação em teste independente | — | FALTA | F3 (Joinville como teste) |
-| Inspecionar bordas/detalhes artificiais | — | FALTA | F3, F5 (conservação de τ) |
+| SR: original e ampliada vinculadas | `results/superres-*/recortes/` (.png + .json com quadro, região, fator, pesos); `DetectorComSR.ultimo` | OK | F3 |
+| Comparar com e sem SR nas mesmas imagens | `experimentos/f3_superres.py` (original, BR nativa, bicúbico, SwinIR, Real-ESRGAN nos mesmos quadros) | OK | F3 |
+| Avaliar detecção e segmentação em teste independente | Joinville com SwinIR (F4) | PARCIAL | F4 |
+| Inspecionar bordas/detalhes artificiais | razão de alta frequência, mapas de diferença (`comparacao_sr.png`); Real-ESRGAN rejeitado (1,36) | OK (conservação de τ na F5) | F3, F5 |
 
 ## §6 Treinamento do YOLO
 

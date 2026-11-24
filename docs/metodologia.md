@@ -207,6 +207,24 @@ Vorticidade $\omega=\partial_x v-\partial_y u$ (1/s) a partir do fluxo de Farneb
 
 Pode criar bordas e textura falsas. Avaliação (notebook 03): mesmos quadros em alta, baixa, baixa+bicúbico e baixa+SR; IoU contra referência; diferença da máscara em relação ao bicúbico; vorticidade que deve **se aproximar** da alta resolução, não ultrapassá-la. Teste com "SR" que injeta textura: IoU caiu 0,988 → 0,944 e a contagem de vórtices subiu de 3,1 para 8,1 (acima da alta resolução). Original e ampliada ficam ligadas em `indice_sr.csv`.
 
+**Testes da noite de 23→24/11/2026 (F3, `experimentos/f3_superres*.py`; Moorburg = desenvolvimento, referências PROPOSTAS = provisório).**
+- **Protocolo (§5):** o original 1920×1080 é degradado (desfoque σ 0,8 + redução ×4 por área = 480×270, a resolução de Joinville + H.264 crf 28) e ampliado ×4 de volta. O quadro todo vai em bicúbico; a região em volta da pluma vai em cada método. Original e ampliada ficam ligadas (recortes + .json com quadro, região, fator e pesos em `results/superres-*/recortes/`).
+- **Métodos:** bicúbico; **SwinIR clássico ×4** (`001_classicalSR_DF2K_s64w8_SwinIR-M_x4.pth`, sha256 4e78e33f…); **Real-ESRGAN ×4plus** (`RealESRGAN_x4plus.pth`, sha256 4fa0d389…). Os pesos vêm dos releases oficiais, são lidos com `torch.load(weights_only=True)` e montados pelo `spandrel` (PyPI): nenhum código baixado é executado. O OpenCV `dnn_superres` ficou fora porque exige `opencv-contrib-python`, em conflito com o `opencv-python` instalado.
+- **Fidelidade** (recorte da pluma, 4 quadros):
+
+  | Método | PSNR | SSIM | Alta frequência / original |
+  |---|---|---|---|
+  | bicúbico | 30,76 dB | 0,923 | 0,05 |
+  | SwinIR | **31,86 dB** | **0,927** | 0,69 |
+  | Real-ESRGAN | 30,35 dB | 0,923 | **1,36** |
+
+  O Real-ESRGAN fica abaixo do bicúbico e tem 36% a mais de alta frequência que o original: **inventa detalhe** e foi rejeitado para medição. O SwinIR recupera parte do detalhe sem passar do original.
+- **Segmentação com e sem SR nas mesmas imagens** (YOLO + SAM 2 na caixa; IoU contra a referência em alta):
+  - **Pluma grande** (lado menor ≥ ~110 px na baixa resolução): ~0,94 em todas as entradas (original 0,940; baixa resolução nativa 0,936; bicúbico 0,936; SwinIR 0,942; Real-ESRGAN 0,945). As diferenças estão dentro do ruído (SwinIR − bicúbico +0,006 ± 0,007; n = 4). **A SR não muda nada.**
+  - **Pluma pequena** (degradação ×16, lado menor 23–35 px): baixa resolução nativa 0,677 (detectou 5/6), bicúbico 0,716 (um quadro com IoU 0), **SwinIR 0,859** (mín. 0,80, 6/6). A diferença média é +0,14 ± 0,36, dominada pelo quadro em que o bicúbico falhou: o ganho é de **robustez**, com evidência fraca (n = 6).
+- **Falsos positivos em nuvens** (10 recortes de cúmulos de Moorburg, 192 px): o YOLO atual acha "pluma" em 5/10 no original e em 3–4/10 após degradar e ampliar. A SR não piora; o problema é do detector (ver F4).
+- **Regra adotada (`superres`):** `modo: auto` aplica o **SwinIR só quando o lado menor da pluma (1ª detecção) < 64 px**. O limiar fica entre o regime em que a SR ajudou (23–35 px) e aquele em que não mudou nada (≥ 110 px); a fronteira exata não foi medida. `sempre` e `nunca` forçam. A SR entra **antes da detecção** como `superres.DetectorComSR`: acha a região num bicúbico barato, aplica a SR só ali, detecta e segmenta na imagem ampliada e devolve caixa e máscara na resolução original. Assim a semente e o modo quadro usam a SR; a propagação do SAM 2 em vídeo segue no original, porque SR quadro a quadro na CPU custaria ~30–40 s por quadro.
+
 ## 11. Impacto de cada variável
 
 | Variável | Efeito | Cuidado |
