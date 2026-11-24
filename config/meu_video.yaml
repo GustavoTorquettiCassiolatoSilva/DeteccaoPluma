@@ -1,15 +1,41 @@
 # ============================================================================================================
 # CONFIG DO SEU VÍDEO. Preencha e rode UM comando (da raiz do projeto):
 #     .venv/bin/python -m pluma.rodar config/meu_video.yaml        (ou o notebook notebooks/00_projeto_completo.ipynb)
+# Antes de rodar, o comando CONFERE todas as entradas e mostra numa mensagem só o que falta ou está inconsistente
+# (formatos, lat/lon trocadas, rumo magnético × verdadeiro, fuso, vídeo ilegível, metadados × vídeo real).
 #
-# OBRIGATÓRIO (mínimo):   video.arquivo | camera.lat, camera.lon | camera.azimute_graus (+ azimute_referencia)
-# RECOMENDADO:            metadados.data_hora_local + fuso (-> vento ERA5) | chamine.lat/lon (-> escala em metros e
-#                         direção em graus) | chamine.topo_m (altura do topo da chaminé, m) | camera.focal_equiv_mm
-# OPCIONAL (o comando estima/mede se ficar null): video.trechos (câmera parada), video.fps_analise,
-#                         chamine.topo_xy_px (topo no 1º quadro: ESTIMADO, confira results/execucao-*/topo_estimado.png),
-#                         sementes/cliques (semente automática: detecção -> opacidade), parâmetros em pixels.
-# O que faltar sai "não calculado: falta X" no relatório (results/execucao-<data>/relatorio.md); o resto roda.
-# Depois: revise as referências PROPOSTAS (folha_revisao.png) e recalcule o IoU com o comando que o relatório mostra.
+# 4 DICAS DE GRAVAÇÃO (reduzem o "inconclusivo" na direção da fumaça):
+#   1. Câmera PARADA: tripé ou apoiada (muro, carro). Câmera na mão só vale nos trechos parados.
+#   2. Filme de LADO em relação ao vento: a fumaça atravessando a imagem. Fumaça vindo na sua direção ou indo
+#      embora na linha de visada não dá para separar de "subindo" com uma câmera só.
+#   3. BASE e TOPO da chaminé visíveis no quadro: a base dá a inclinação da câmera e a altura da chaminé.
+#   4. Vídeo de pelo menos 30 s (o vento varia; mais quadros = margem de erro menor).
+#
+# CAMPOS, DO MAIS AO MENOS IMPORTANTE, E O QUE CADA UM PERMITE CALCULAR
+#   OBRIGATÓRIO
+#     video.arquivo ................ tudo (detecção, máscara, vídeo de saída, CSVs, movimento na imagem, direção (a)/(b))
+#   RECOMENDADOS
+#     camera.azimute_graus (+ azimute_referencia: magnetico | verdadeiro)
+#                                    azimute da fumaça em graus e direção cardeal (c), seta no mapa (d). Bússola =
+#                                    magnético: a declinação sai sozinha do WMM com camera.lat/lon. Sem bússola: use
+#                                    "rumo_chamine" (precisa de camera.lat/lon e chamine.lat/lon).
+#     camera.lat, camera.lon ........ mapa; vento ERA5; declinação magnética
+#     metadados.data_hora_local + fuso   vento ERA5, horas vizinhas, chuva, estações e VERIFICAÇÃO da direção com o vento
+#     chamine.lat, chamine.lon ...... distância câmera-chaminé: escala em metros, alcance da fumaça em m (d), chaminé
+#                                    no mapa, K (com vento). Sem posição medida: chamine.distancia_faixa_m [mín, máx]
+#                                    (resultado por distância) ou chamine.distancia_camera_m
+#     camera.focal_equiv_mm ou hfov_graus   campo de visão (sem ele: suposto 65° ± 15°, incerteza maior)
+#   ÚTEIS (melhoram a margem de erro)
+#     chamine.topo_m ................ altura do topo: inclinação da câmera e vento na altura certa
+#     camera.inclinacao_graus ....... inclinação do celular (app de nível), se não houver base nem topo_m
+#     camera.incerteza_posicao_m, sigma_azimute_graus   incertezas que entram na margem de erro
+#     chamine.altura_m + altura_px .. escala pela altura da chaminé (preferida, se souber)
+#   ESTIMADOS SOZINHOS (deixe null; o relatório diz o que foi decidido e mostra figuras para conferir)
+#     video.trechos (câmera parada) | video.fps_analise | chamine.topo_xy_px (topo_estimado.png) |
+#     chamine.base_xy_px (base_estimada.png, se a base aparecer) | camera.declinacao_graus (WMM) |
+#     superres.modo (auto) | parâmetros em pixels (escalados pela resolução) | sementes (detecção -> cliques -> opacidade)
+# O que faltar sai em "O que não foi calculado e o que preencher" no relatório (results/execucao-<data>/relatorio.md);
+# o resto roda. Depois: revise as referências PROPOSTAS (folha_revisao.png) e recalcule o IoU com o comando do relatório.
 # ============================================================================================================
 # null = não medido. Caminhos relativos partem da raiz do projeto (pluma-chamine/).
 # Chaves de API NÃO vão aqui: ROBOFLOW_API_KEY no arquivo .env; chave do CDS em config/chaves.py.
@@ -17,9 +43,8 @@ modo: video                     # video | demo
 
 video:
   arquivo: data/meu_video.mp4   # se não existir, o notebook PARA com erro (não cai em DEMO sozinho)
-  fps_analise: 1                # amostragem para área/rastreio (1-2 fps bastam)
-  t0_s: 0                       # trecho analisado (s)
-  t1_s: null
+  fps_analise: null             # null = automático (~60 quadros nos trechos); ou 1-5 fps
+  trechos: null                 # null = automático (trechos de câmera parada medidos); ou [{t0_s: 0, t1_s: 4}, ...]
 
 metadados:                      # §3 do guia: origem e condições documentadas
   fonte: ""                     # quem gravou / de onde veio
@@ -35,17 +60,23 @@ camera:
   lat: null                     # graus decimais WGS84 (ex.: -23.2000)
   lon: null
   incerteza_posicao_m: null
-  azimute_graus: null           # para onde aponta o eixo da câmera
+  azimute_graus: null           # para onde aponta o eixo: 36 | "36° a partir do norte" | "NE" | "N36E" | rumo_chamine
   azimute_referencia: magnetico # magnetico (bússola) | verdadeiro
-  declinacao_graus: null        # leste positivo; Sudeste do Brasil ≈ -21 (NOAA WMM)
-  hfov_graus: null              # campo de visão horizontal
+  declinacao_graus: null        # null = WMM automático (com camera.lat/lon); leste positivo; Sudeste ≈ -21
+  hfov_graus: null              # campo de visão horizontal (graus)...
+  focal_equiv_mm: null          # ...ou a focal equivalente 35 mm (celular: lente principal ~24-26 mm)
   sigma_azimute_graus: 5
   sigma_declinacao_graus: 1
+  inclinacao_graus: null        # inclinação do eixo (+ = para cima); null = pela base, por topo_m ou 0° ± 5° (hipótese)
+  altura_solo_m: 1.5            # câmera acima do chão na base da chaminé
 
 chamine:
   lat: null
   lon: null
-  topo_xy_px: null              # [x, y] do topo da chaminé no 1º quadro analisado
+  incerteza_posicao_m: null
+  topo_xy_px: null              # [x, y] do topo no 1º quadro analisado (null = estimado; conferir topo_estimado.png)
+  base_xy_px: null              # [x, y] do pé da chaminé no MESMO quadro (null = estimado se visível; base_estimada.png)
+  distancia_faixa_m: null       # [mín, máx] (m) se a posição da chaminé não foi medida: resultado por distância
   altura_m: null                # escala por referência (preferida): altura real...
   altura_px: null               # ...e altura na imagem
   distancia_camera_m: null      # escala alternativa, junto com camera.hfov_graus
@@ -60,7 +91,11 @@ chamine:
 #   - {id: B, topo_xy_px: [400, 430]}
 
 pluma:
-  azimute_observado_graus: null # para onde a pluma vai (mesma referência da câmera)
+  azimute_observado_graus: null # para onde a pluma vai, medido por você (opcional; mesma referência da câmera)
+
+direcao:                        # direção da fumaça em 3D (ver docs/metodologia.md)
+  subida_min_graus: 0           # a pluma sobe entre estes ângulos acima da horizontal (subir × vir na direção da
+  subida_max_graus: 30          # câmera não se separam: a faixa vira incerteza)
 
 vento:
   fonte: manual                 # era5 | manual
@@ -77,8 +112,7 @@ ambiente:
   orvalho_C: null
 
 deteccao:
-  detector: roboflow            # roboflow | ultralytics | fundo
-  roboflow_url: null            # URL do workflow
+  detector: roboflow            # roboflow (workflow YOLO do projeto; chave em .env) | ultralytics | fundo
   pesos_yolo: null              # .pt, se detector = ultralytics
   conf_min: 0.25
 

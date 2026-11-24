@@ -185,18 +185,32 @@ _CAMINHOS = (("video", "arquivo"), ("vento", "era5_arquivo"), ("vento", "era5_di
 
 
 class ConfigError(ValueError):
-    pass
+    """Erro(s) de config. `erros`: lista de TODOS os problemas achados (a mensagem lista todos de uma vez)."""
+
+    def __init__(self, msg):
+        self.erros = list(msg) if isinstance(msg, (list, tuple)) else [str(msg)]
+        super().__init__(self.erros[0] if len(self.erros) == 1 else
+                         f"{len(self.erros)} problemas na config:\n" + "\n".join(f"- {e}" for e in self.erros))
 
 
-def _mesclar(base, novo, onde=""):
+def _mesclar(base, novo, onde="", erros=None):
+    """Completa `novo` com `base`. Com `erros` (lista), chaves desconhecidas são anotadas e puladas (para listar todas)."""
     out = copy.deepcopy(base)
     for k, v in (novo or {}).items():
         if k not in base:
-            raise ConfigError(f"chave desconhecida na config: '{onde}{k}'. Válidas: {sorted(base)}")
+            msg = f"chave desconhecida na config: '{onde}{k}'. Válidas: {sorted(base)}"
+            if erros is None:
+                raise ConfigError(msg)
+            erros.append(msg)
+            continue
         if isinstance(base[k], dict):
             if v is not None and not isinstance(v, dict):
-                raise ConfigError(f"'{onde}{k}' deve ser uma seção (dicionário).")
-            out[k] = _mesclar(base[k], v, f"{onde}{k}.")
+                msg = f"'{onde}{k}' deve ser uma seção (dicionário)."
+                if erros is None:
+                    raise ConfigError(msg)
+                erros.append(msg)
+                continue
+            out[k] = _mesclar(base[k], v, f"{onde}{k}.", erros)
         else:
             out[k] = v
     return out
@@ -238,37 +252,44 @@ def _data_hora(v):
 
 
 def validar(cfg):
+    """Confere a config inteira e levanta UM ConfigError com TODOS os problemas."""
+    erros = []
     for chave, ok in _ESCOLHAS.items():
         v = cfg
         for k in chave:
             v = v[k]
         if v not in ok:
-            raise ConfigError(f"{'.'.join(chave)} = {v!r}; opções: {ok}")
+            erros.append(f"{'.'.join(chave)} = {v!r}; opções: {ok}")
     v = cfg["vento"]
     if cfg["vento"]["fonte"] == "manual" and (v["u_m_s"] is None) != (v["v_m_s"] is None):
-        raise ConfigError("vento manual: informe u_m_s E v_m_s (ou nenhum dos dois).")
+        erros.append("vento manual: informe u_m_s E v_m_s (ou nenhum dos dois).")
     for lado in ("camera", "chamine"):
         lat, lon = cfg[lado]["lat"], cfg[lado]["lon"]
-        if lat is not None and not -90 <= float(lat) <= 90 or lon is not None and not -180 <= float(lon) <= 180:
-            raise ConfigError(f"{lado}: lat/lon fora da faixa (graus decimais).")
+        try:
+            if lat is not None and not -90 <= float(lat) <= 90 or lon is not None and not -180 <= float(lon) <= 180:
+                erros.append(f"{lado}: lat/lon fora da faixa (graus decimais: lat −90 a 90, lon −180 a 180).")
+        except (TypeError, ValueError):
+            erros.append(f"{lado}: lat/lon devem ser números em graus decimais (ex.: -26.2439), não {lat!r}/{lon!r}.")
     for c in cfg["chamines"]:
         for k in ("topo_xy_px", "base_xy_px"):
             xy = c[k]
             if xy is not None and (not isinstance(xy, (list, tuple)) or len(xy) != 2):
-                raise ConfigError(f"chaminé {c['id']}: {k} deve ser [x, y].")
+                erros.append(f"chaminé {c['id']}: {k} deve ser [x, y].")
         fx = c["distancia_faixa_m"]
-        if fx is not None and (not isinstance(fx, (list, tuple)) or len(fx) != 2 or not 0 < float(fx[0]) < float(fx[1])):
-            raise ConfigError(f"chaminé {c['id']}: distancia_faixa_m deve ser [mín, máx] em metros, 0 < mín < máx.")
+        if fx is not None and (not isinstance(fx, (list, tuple)) or len(fx) != 2 or not all(isinstance(x, (int, float)) for x in fx)
+                               or not 0 < float(fx[0]) < float(fx[1])):
+            erros.append(f"chaminé {c['id']}: distancia_faixa_m deve ser [mín, máx] em metros, 0 < mín < máx.")
     d = cfg["direcao"]
     if not 0 <= float(d["subida_min_graus"]) < float(d["subida_max_graus"]) < 89:
-        raise ConfigError("direcao: 0 <= subida_min_graus < subida_max_graus < 89.")
+        erros.append("direcao: 0 <= subida_min_graus < subida_max_graus < 89.")
     tr = cfg["video"]["trechos"]
     if tr is not None and tr != "auto":
         if not isinstance(tr, list) or not tr:
-            raise ConfigError("video.trechos deve ser null, \"auto\" ou uma lista de {t0_s, t1_s}.")
-        for t in tr:
-            if not isinstance(t, dict) or set(t) - {"t0_s", "t1_s", "rotulo"} or float(t["t0_s"]) >= float(t["t1_s"]):
-                raise ConfigError(f"trecho inválido: {t!r} (use {{t0_s: 0, t1_s: 4}}, com t0_s < t1_s).")
+            erros.append("video.trechos deve ser null, \"auto\" ou uma lista de {t0_s, t1_s}.")
+        for t in (tr if isinstance(tr, list) else []):
+            if (not isinstance(t, dict) or set(t) - {"t0_s", "t1_s", "rotulo"} or not {"t0_s", "t1_s"} <= set(t)
+                    or not all(isinstance(t[k], (int, float)) for k in ("t0_s", "t1_s")) or float(t["t0_s"]) >= float(t["t1_s"])):
+                erros.append(f"trecho inválido: {t!r} (use {{t0_s: 0, t1_s: 4}}, com t0_s < t1_s).")
     az = cfg["camera"]["azimute_graus"]
     if az is not None and az != "rumo_chamine":
         from .geometry import parse_azimuth
@@ -276,22 +297,57 @@ def validar(cfg):
         try:
             parse_azimuth(az)
         except ValueError as e:
-            raise ConfigError(f"camera.azimute_graus: {e}") from e
+            erros.append(f"camera.azimute_graus: {e}")
     dec = cfg["camera"]["declinacao_graus"]
     if isinstance(dec, str) and dec != "wmm":
-        raise ConfigError("camera.declinacao_graus: número (leste positivo), \"wmm\" ou null.")
+        erros.append("camera.declinacao_graus: número (leste positivo), \"wmm\" ou null.")
     ruins = set(cfg["segmentacao"]["sementes"]) - {"sam3_texto", "deteccao", "opacidade", "cliques"}
     if ruins or not cfg["segmentacao"]["sementes"]:
-        raise ConfigError(f"segmentacao.sementes: fontes inválidas {sorted(ruins)}; use sam3_texto, deteccao, opacidade, cliques.")
+        erros.append(f"segmentacao.sementes: fontes inválidas {sorted(ruins)}; use sam3_texto, deteccao, opacidade, cliques.")
     if not 0 < float(cfg["segmentacao"]["semente_area_max"]) <= 1 or not 0 <= float(cfg["segmentacao"]["semente_cobertura_min"]) <= 1:
-        raise ConfigError("segmentacao.semente_area_max deve estar em (0, 1] e semente_cobertura_min em [0, 1].")
+        erros.append("segmentacao.semente_area_max deve estar em (0, 1] e semente_cobertura_min em [0, 1].")
     if float(cfg["segmentacao"]["semente_raio_px"]) <= 0:
-        raise ConfigError("segmentacao.semente_raio_px deve ser positivo.")
+        erros.append("segmentacao.semente_raio_px deve ser positivo.")
     if not isinstance(cfg["metadados"]["hipoteses"], list):
-        raise ConfigError("metadados.hipoteses deve ser uma lista de textos.")
+        erros.append("metadados.hipoteses deve ser uma lista de textos.")
     if cfg["modo"] == "video" and not cfg["video"]["arquivo"]:
-        raise ConfigError("modo 'video' exige video.arquivo (ou use modo: demo).")
+        erros.append("modo 'video' exige video.arquivo (ou use modo: demo).")
+    if erros:
+        raise ConfigError(erros)
     return cfg
+
+
+def conferir(caminho, root=None):
+    """Como `carregar`, mas NÃO para no primeiro problema: devolve (cfg ou None, lista de TODOS os erros da config)."""
+    root = Path(root) if root else project_root()
+    p = resolve(caminho, root)
+    if not p.is_file():
+        return None, [f"config não encontrada: {p}"]
+    try:
+        bruto = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
+        return None, [f"{p.name}: YAML inválido ({str(e).splitlines()[0]}); confira a indentação e os dois-pontos."]
+    if not isinstance(bruto, dict):
+        return None, [f"{p.name}: o YAML deve ser um dicionário de seções."]
+    erros = []
+    cfg = _mesclar(PADRAO, bruto, erros=erros)
+    try:
+        cfg = _normalizar_chamines(cfg, bruto)
+    except ConfigError as e:
+        erros += e.erros
+        return None, erros
+    try:
+        cfg["metadados"]["data_hora_local"] = _data_hora(cfg["metadados"]["data_hora_local"])
+    except ConfigError as e:
+        erros += e.erros
+        cfg["metadados"]["data_hora_local"] = None
+    try:
+        validar(cfg)
+    except ConfigError as e:
+        erros += e.erros
+    for sec, k in _CAMINHOS:
+        cfg[sec][k] = resolve(cfg[sec][k], root)
+    return cfg, erros
 
 
 def carregar(caminho, root=None, **sobrepor):

@@ -57,8 +57,9 @@ def _py(v):
     return v
 
 
-def preparar(caminho, saida=None, detector=True):
-    """Lê a config do usuário, mede/estima o que falta e grava a config efetiva. Devolve (efetiva, pasta, decisoes)."""
+def preparar(caminho, saida=None, detector=True, conferencia=None):
+    """Lê a config do usuário, mede/estima o que falta e grava a config efetiva. Devolve (efetiva, pasta, decisoes).
+    `conferencia`: resultado de pluma.conferir.entradas (avisos vão para decisoes.json e o relatório)."""
     from . import camera, video as vid
 
     root = paths.project_root()
@@ -68,7 +69,8 @@ def preparar(caminho, saida=None, detector=True):
     cfg = cfgmod.carregar(caminho, root)
     pasta = Path(saida) if saida else root / "results" / f"execucao-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
     pasta.mkdir(parents=True, exist_ok=True)
-    dec = dict(config_usuario=str(caminho), inicio_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"), decisoes=[], avisos=[])
+    dec = dict(config_usuario=str(caminho), inicio_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"), decisoes=[], avisos=[],
+               conferencia=dict(erros=list((conferencia or {}).get("erros", [])), avisos=list((conferencia or {}).get("avisos", []))))
     if cfg["modo"] == "demo":
         dec["decisoes"].append("modo DEMO: config usada como está")
     else:
@@ -206,7 +208,17 @@ def preparar(caminho, saida=None, detector=True):
     efetiva = pasta / "config_efetiva.yaml"
     efetiva.write_text("# Config EFETIVA gerada por pluma.rodar (não editar; edite a config original)\n"
                        + yaml.safe_dump(raw, allow_unicode=True, sort_keys=False, default_flow_style=None))
-    cfgmod.carregar(efetiva, root)          # valida
+    cfg_ef = cfgmod.carregar(efetiva, root)          # valida
+    if cfg["modo"] != "demo":     # tamanhos que as entradas implicam (com topo e base já estimados)
+        from . import conferir
+
+        try:
+            t0 = (_get(raw, "video", "trechos") or [dict(t0_s=0.0)])[0]["t0_s"]
+            linhas, av = conferir.tamanhos(cfg_ef, W, H, vid.read_frame(video, int(round(t0 * fps))))
+            dec["tamanhos"] = linhas
+            dec["conferencia"]["avisos"] += av
+        except Exception as e:
+            dec["conferencia"]["avisos"].append(f"tamanhos implícitos não conferidos ({type(e).__name__}: {e})")
     (pasta / "decisoes.json").write_text(json.dumps(dec, indent=1, ensure_ascii=False, default=_py))
     return efetiva, pasta, dec
 
@@ -394,6 +406,15 @@ def relatorio(efetiva, pasta, dec, run_id, erros, refs=None):
     if faltas:
         L += ["## O que não foi calculado e o que preencher", "| Item | Motivo | O que preencher na config |", "|---|---|---|"]
         L += [f"| {a_} | {b_} | {c_} |" for a_, b_, c_ in faltas] + [""]
+    cf = dec.get("conferencia") or {}
+    if cf.get("avisos") or dec.get("tamanhos"):
+        L += ["## Conferência das entradas (antes de rodar)", "Tudo o que falta ou está inconsistente nas entradas, numa lista só "
+              "(`pluma.conferir`). INCONSISTÊNCIA = as entradas não fecham entre si: o resultado afetado não é confiável."]
+        L += [f"- {'**' + a + '**' if a.startswith('INCONSISTÊNCIA') else a}" for a in cf.get("avisos", [])]
+        if dec.get("tamanhos"):
+            L += ["", "| tamanho implícito | valor | plausível | ok? |", "|---|---|---|---|"]
+            L += [f"| {t['grandeza']} | {t['valor']} | {t['faixa']} | {'sim' if t['ok'] else '**NÃO**'} |" for t in dec["tamanhos"]]
+        L.append("")
     if erros:
         L += ["## ⚠ Erros na execução", "Células do notebook que falharam (o resto rodou):"] + [f"- célula {e['celula']}: `{e['erro']}`" for e in erros[:4]]
         if len(erros) > 4:
@@ -510,7 +531,15 @@ def refazer_relatorio(pasta):
 
 
 def executar(caminho, saida=None, referencias=True):
-    efetiva, pasta, dec = preparar(caminho, saida)
+    from . import conferir
+
+    conf = conferir.entradas(caminho)          # TUDO conferido antes de rodar: uma mensagem só
+    print(conferir.mensagem(conf), flush=True)
+    if conf["erros"]:
+        raise SystemExit(conferir.mensagem(conf) + "\nNada foi rodado. Corrija a config e rode de novo.")
+    efetiva, pasta, dec = preparar(caminho, saida, conferencia=conf)
+    for a in dec["conferencia"]["avisos"][len(conf["avisos"]):]:
+        print(" - AVISO:", a, flush=True)
     print("config efetiva:", efetiva, flush=True)
     for x in dec["decisoes"]:
         print(" -", x, flush=True)
