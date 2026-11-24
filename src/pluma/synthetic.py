@@ -174,6 +174,7 @@ class Cena3D:
     deriva_graus: float = 0.0       # amplitude da deriva da câmera (panorâmica; a inclinação deriva 1/3 disso)
     deriva_periodo_s: float = 15.0
     escura: bool = True             # fumaça escura (True) ou vapor branco
+    textura: float = 1.0            # σ do log do peso de cada puff (manchas que andam com o vento)
     seed: int = 0
 
     @property
@@ -229,6 +230,16 @@ class Cena3D:
         P = (self.topo_mundo()[None, :] + s[:, None] * dirh[None, :] + dz[:, None] * np.array([0, 0, 1.0])[None, :]
              + 0.6 * sig[:, None] * (ruido[:, :1] * lat[None, :] + ruido[:, 1:2] * np.array([0, 0, 1.0])[None, :] + 0.5 * ruido[:, 2:3] * dirh[None, :]))
         peso = passo * (1.0 / self.U) * self.U          # metros de pluma representados pelo puff
+        # textura que anda com o vento (o fluxo óptico precisa dela): cada puff vira 4 sub-manchas de raio 0,45σ em
+        # posições fixas dentro dele, com pesos lognormais fixos (média 1)
+        if self.textura > 0 and len(js):
+            k = 4
+            jj = np.repeat(js, k) * k + np.tile(np.arange(k), len(js))
+            off = _normal_hash(jj, self.seed + 11, k=3) * 0.6
+            P = np.repeat(P, k, axis=0) + np.repeat(sig, k)[:, None] * off
+            sig = np.repeat(sig, k) * 0.45
+            peso = np.repeat(peso, k) / (k * 0.45) * np.exp(   # massa conservada (amplitude ∝ peso/raio, área ∝ raio²)
+                self.textura * _normal_hash(jj, self.seed + 7, k=1)[:, 0] - self.textura ** 2 / 2)
         return P, sig, peso.astype(float)
 
     def opacidade(self, t):

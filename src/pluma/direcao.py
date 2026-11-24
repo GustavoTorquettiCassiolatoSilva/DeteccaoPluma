@@ -149,7 +149,7 @@ def azimute_pluma(mascara, fonte_xy_px, dist_fonte_m, altura_fonte_m, azimute_ca
 # ======================================================================================================================
 PONTOS_PT = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"]
 PROB_DECIDE = 0.95          # um lado é afirmado quando >= 95% dos sorteios concordam (~2σ)
-SIGMA_AZ_MAX = 60.0         # dispersão circular acima disso: azimute inconclusivo
+SIGMA_AZ_MAX = 45.0         # dispersão circular acima disso: azimute inconclusivo (teste C: "SE ± 57°" com verdade NE não ajuda)
 SEN_TRANSVERSAL = 0.34      # |cos ψ| < sen 20°: "transversal à visada"; |sen ψ| < sen 20°: "na linha de visada"
 HFOV_SUPOSTO = (65.0, 15.0)  # campo de visão suposto (celular) quando falta: média, σ
 FAIXA_DIST_SEM_DADO = (50.0, 2000.0)
