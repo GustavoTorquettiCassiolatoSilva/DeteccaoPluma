@@ -1,0 +1,10 @@
+# Config MÍNIMA (teste da troca de vídeo, F9): só vídeo, câmera e rumo. Sem trechos, sem topo da chaminé, sem
+# sementes, sem data/hora (desconhecida). Tudo o mais é medido/estimado por `python -m pluma.rodar`.
+modo: video
+video:
+  arquivo: data/moorburg_2017_commons.webm
+camera:
+  lat: 53.49243
+  lon: 9.946017
+  azimute_graus: 150.7
+  azimute_referencia: verdadeiro

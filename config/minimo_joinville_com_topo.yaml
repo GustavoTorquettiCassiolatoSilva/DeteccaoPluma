@@ -1,0 +1,22 @@
+# Config MÍNIMA + topo da chaminé (teste F9): vídeo, câmera, data/hora e chaminé (rumo pela chaminé). Sem trechos,
+# sem topo da chaminé no quadro, sem sementes/cliques. Tudo o mais é medido/estimado por `python -m pluma.rodar`.
+modo: video
+video:
+  arquivo: data/joinville_ure_2025-11-24.mp4
+metadados:
+  data_hora_local: "2025-11-24 08:00:00"
+  fuso: America/Sao_Paulo
+  incerteza_horario_s: 3600
+camera:
+  lat: -26.2439
+  lon: -48.8972
+  azimute_graus: rumo_chamine
+  focal_equiv_mm: 26
+chamine:
+  topo_xy_px: [282, 450]           # o único ajuste manual: topo da chaminé no 1º quadro (a estimativa automática fica INCERTA neste vídeo)
+  lat: -26.2434
+  lon: -48.8969
+vento:
+  fonte: era5
+segmentacao:
+  sementes_dir: data/sementes/_teste_sem_cliques   # SÓ PARA O TESTE: simula um vídeo novo sem cliques (a pasta não existe)

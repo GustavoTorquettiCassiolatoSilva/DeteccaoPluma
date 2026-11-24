@@ -1,0 +1,418 @@
+"""Ponto de entrada ÚNICO (F9): o usuário troca o vídeo, preenche config/meu_video.yaml e roda
+
+    .venv/bin/python -m pluma.rodar config/meu_video.yaml
+
+Etapas:
+1. Diagnóstico de entrada e config EFETIVA (o arquivo do usuário não é alterado): trechos de câmera parada medidos
+   (se faltarem), fps de análise, parâmetros em pixels escalados pela resolução (referência: 848 px, Joinville),
+   topo da chaminé ESTIMADO se faltar (`fonte_auto`, figura para conferir), decisão da super-resolução (`auto` ->
+   `sempre`/`nunca`). Cada decisão vai para `decisoes.json`.
+2. Pipeline escolhido (notebook 02, executado com nbconvert, sem servidor): SAM 2 em vídeo + semente (detecção ->
+   cliques -> opacidade), atributos §7, temporal §8, movimento, vento/ERA5 (se houver data/hora), direção, K (se o
+   modelo se aplicar), vídeo de saída.
+3. Validação com o vídeo do usuário (§3.1): referências PROPOSTAS (a revisar) + folha de revisão + comando de recálculo.
+4. `results/<execução>/relatorio.md`: cada exigência do guia e as perguntas 1–5, com números, incertezas e limitações,
+   separando (i) deslocamento aparente, (ii) vento e (iii) o que é modelo.
+Faltou uma entrada opcional: a parte correspondente sai "não calculado: falta X" e o resto roda.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+from . import config as cfgmod, paths
+
+REF_PX = 848     # maior lado do vídeo em que os parâmetros em pixels foram ajustados (Joinville, 480x848)
+CHAVES_PX = [("segmentacao", "semente_raio_px"), ("plumas", "raio_assoc_px"), ("plumas", "dist_max_px"),
+             ("plumas", "dist_fragmento_px"), ("fluxo", "passa_alta_px"), ("fluxo", "faixa_altura_px")]
+
+
+def _get(raw, sec, k):
+    return (raw.get(sec) or {}).get(k)
+
+
+def _set(raw, sec, k, v):
+    raw.setdefault(sec, {})
+    if raw[sec] is None:
+        raw[sec] = {}
+    raw[sec][k] = v
+
+
+def _py(v):
+    """Tipos numpy -> Python (para YAML/JSON)."""
+    if isinstance(v, (np.floating,)):
+        return float(v)
+    if isinstance(v, (np.integer,)):
+        return int(v)
+    return v
+
+
+def preparar(caminho, saida=None, detector=True):
+    """Lê a config do usuário, mede/estima o que falta e grava a config efetiva. Devolve (efetiva, pasta, decisoes)."""
+    from . import camera, video as vid
+
+    root = paths.project_root()
+    paths.load_dotenv(root)
+    caminho = Path(caminho)
+    raw = yaml.safe_load(caminho.read_text()) or {}
+    cfg = cfgmod.carregar(caminho, root)
+    pasta = Path(saida) if saida else root / "results" / f"execucao-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
+    pasta.mkdir(parents=True, exist_ok=True)
+    dec = dict(config_usuario=str(caminho), inicio_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"), decisoes=[], avisos=[])
+    if cfg["modo"] == "demo":
+        dec["decisoes"].append("modo DEMO: config usada como está")
+    else:
+        video = cfg["video"]["arquivo"]
+        meta = vid.video_meta(video)
+        W, H, fps, dur = meta["width"], meta["height"], meta["fps"], meta["duration_s"]
+        f = max(W, H) / REF_PX
+        dec["diagnostico"] = dict(largura_px=W, altura_px=H, fps=fps, duracao_s=round(dur, 2), quadros=meta["n_frames"], fator_px=round(f, 3))
+        # 1. trechos de câmera parada
+        if cfg["video"]["trechos"] in (None, "auto"):
+            mov = camera.motion(video, step_s=0.5, y0_frac=cfg["video"]["regiao_fixa_y0_frac"])
+            mov.to_csv(pasta / "movimento_camera_0.5s.csv", index=False)
+            tol = 30.0 * f      # critério de Joinville (6 px por 0,1 s) na escala do vídeo
+            segs = camera.stable_segments(mov, tol_escala=0.01, tol_px=tol, min_dur_s=1.0)
+            if not segs:
+                segs = [(0.0, round(dur, 2))]
+                dec["avisos"].append("nenhum trecho estável detectado: vídeo inteiro usado (câmera em movimento: medidas pouco confiáveis)")
+            _set(raw, "video", "trechos", [dict(t0_s=float(a), t1_s=float(b)) for a, b in segs])
+            dec["decisoes"].append(f"trechos de câmera parada medidos (movimento a cada 0,5 s; tolerância {tol:.0f} px por passo): {segs}")
+        trechos = _get(raw, "video", "trechos") or [dict(t0_s=0.0, t1_s=dur)]
+        dur_tr = sum(t["t1_s"] - t["t0_s"] for t in trechos)
+        # 2. fps de análise e passo do SAM 2 (só se o usuário não fixou)
+        if _get(raw, "video", "fps_analise") is None:
+            fa = float(np.clip(60.0 / max(dur_tr, 1e-6), 0.5, 5.0))
+            fa = fps / max(1, round(fps / fa))
+            _set(raw, "video", "fps_analise", round(fa, 4))
+            dec["decisoes"].append(f"fps de análise = {fa:.3g} (~60 quadros nos trechos)")
+        step = max(1, int(round(fps / float(_get(raw, "video", "fps_analise")))))
+        if _get(raw, "segmentacao", "passo_video") is None or step % int(_get(raw, "segmentacao", "passo_video")):
+            pv = step // 2 if step >= 4 and step % 2 == 0 else step
+            _set(raw, "segmentacao", "passo_video", int(pv))
+            dec["decisoes"].append(f"passo do SAM 2 em vídeo = {pv} quadros (divide o passo da análise, {step})")
+        # 3. parâmetros em pixels escalados pela resolução
+        for sec, k in CHAVES_PX:
+            if _get(raw, sec, k) is None and abs(f - 1) > 0.1:
+                v = float(cfgmod.PADRAO[sec][k]) * f
+                _set(raw, sec, k, round(v, 1))
+                dec["decisoes"].append(f"{sec}.{k} = {v:.1f} px (padrão × {f:.2f}, escala da resolução)")
+        # 4. topo da chaminé
+        topo_cfg = (raw.get("chamine") or {}).get("topo_xy_px") if not raw.get("chamines") else "lista"
+        lado_pluma = None
+        if topo_cfg is None:
+            from . import fonte_auto as fa_
+            from . import segmentation as seg
+
+            det = seg_ = None
+            if detector:
+                try:
+                    det, _ = seg.build_detector(cfg["deteccao"], video_path=video, api_key=os.environ.get("ROBOFLOW_API_KEY"))
+                    seg_ = seg.build_segmenter(cfg["segmentacao"], root / "modelos")
+                except Exception as e:      # sem chave/rede: só a opacidade
+                    dec["avisos"].append(f"detector indisponível para estimar o topo ({type(e).__name__}): usada só a opacidade")
+            t0, t1 = trechos[0]["t0_s"], min(trechos[0]["t1_s"], trechos[0]["t0_s"] + 4.0)
+            qs = [int(round((t0 + k * (t1 - t0) / 5) * fps)) for k in range(6)]
+            fr = [vid.read_frame(video, q) for q in qs]
+            xy, info = fa_.estimar_topo(fr, det, seg_)
+            # conferência cruzada por um 2º método independente (movimento: a fumaça se afasta da fonte)
+            dq = max(1, int(round(0.2 * fps)))
+            pares = [(vid.read_frame(video, q), vid.read_frame(video, q + dq)) for q in qs]
+            xy2, info2 = fa_.estimar_topo_fluxo(pares)
+            if xy is not None and xy2 is not None:
+                dist = float(np.hypot(xy[0] - xy2[0], xy[1] - xy2[1]))
+                info["conferencia_fluxo"] = dict(xy=[round(v, 1) for v in xy2], distancia_px=round(dist, 1))
+                if dist > 0.1 * max(W, H):
+                    info["incerto"] = True
+                    dec["avisos"].append(f"topo da chaminé INCERTO: os dois métodos discordam ({tuple(round(v) for v in xy)} pela forma × "
+                                         f"{tuple(round(v) for v in xy2)} pelo movimento, {dist:.0f} px). Preencha chamine.topo_xy_px "
+                                         "(x, y do topo no 1º quadro) na config e rode de novo.")
+            fa_.figura(fr[0], xy, info, pasta / "topo_estimado.png")
+            if xy is None:
+                raise SystemExit(f"não foi possível estimar o topo da chaminé: {info.get('motivo')}. Veja {pasta / 'topo_estimado.png'} "
+                                 "e preencha chamine.topo_xy_px (x, y no 1º quadro do 1º trecho) na config.")
+            raw.setdefault("chamine", {})
+            raw["chamine"]["topo_xy_px"] = [round(float(xy[0]), 1), round(float(xy[1]), 1)]
+            dec["decisoes"].append(f"topo da chaminé ESTIMADO em {raw['chamine']['topo_xy_px']} ({info.get('metodo')}; fontes {info.get('fontes')}): "
+                                   f"CONFERIR em topo_estimado.png")
+            P = info.get("persistencia")
+            if P is not None and (P >= 0.6).any():
+                ys, xs = np.nonzero(P >= 0.6)
+                lado_pluma = float(min(np.ptp(xs), np.ptp(ys)) + 1)
+        # 5. super-resolução (auto -> sempre/nunca)
+        if cfg["superres"]["modo"] == "auto":
+            from .superres import decidir
+
+            aplica, motivo = decidir("auto", lado_pluma, int(cfg["superres"]["limiar_pluma_px"]))
+            _set(raw, "superres", "modo", "sempre" if aplica else "nunca")
+            dec["decisoes"].append(f"super-resolução: {'APLICADA' if aplica else 'não aplicada'} ({motivo})")
+    efetiva = pasta / "config_efetiva.yaml"
+    efetiva.write_text("# Config EFETIVA gerada por pluma.rodar (não editar; edite a config original)\n"
+                       + yaml.safe_dump(raw, allow_unicode=True, sort_keys=False, default_flow_style=None))
+    cfgmod.carregar(efetiva, root)          # valida
+    (pasta / "decisoes.json").write_text(json.dumps(dec, indent=1, ensure_ascii=False, default=_py))
+    return efetiva, pasta, dec
+
+
+def executar_notebook(efetiva, pasta, timeout_s=7200):
+    """Roda o notebook 02 com a config efetiva (nbconvert, sem servidor). Devolve (notebook executado, run_id, erros)."""
+    root = paths.project_root()
+    nb = Path(pasta) / "02_pipeline_executado.ipynb"
+    shutil.copy(root / "notebooks" / "02_pipeline_video_pluma.ipynb", nb)
+    env = dict(os.environ, PLUMA_CONFIG=str(efetiva), YOLO_AUTOINSTALL="false")
+    cmd = [sys.executable, "-m", "jupyter", "nbconvert", "--to", "notebook", "--execute", "--inplace", "--allow-errors",
+           f"--ExecutePreprocessor.timeout={timeout_s}", str(nb)]
+    subprocess.run(cmd, env=env, cwd=root, capture_output=True, text=True)
+    d = json.loads(nb.read_text())
+    run_id, erros = None, []
+    for i, c in enumerate(d["cells"]):
+        for o in c.get("outputs", []):
+            if o.get("output_type") == "error":
+                erros.append(dict(celula=i, erro=f"{o['ename']}: {o['evalue']}"[:300]))
+            t = "".join(o.get("text", "")) if isinstance(o.get("text"), (list, str)) else ""
+            m = re.search(r"Registrado: (pluma-\w+)", t)
+            if m:
+                run_id = m.group(1)
+    return nb, run_id, erros
+
+
+def _registro(run_id):
+    p = paths.project_root() / "results" / "registro.jsonl"
+    if not run_id or not p.exists():
+        return {}
+    for ln in reversed(p.read_text().splitlines()):
+        try:
+            r = json.loads(ln)
+        except json.JSONDecodeError:
+            continue
+        if r.get("run_id") == run_id:
+            return r
+    return {}
+
+
+def propor_referencias(efetiva, run_id, pasta, n=8):
+    """Referências PROPOSTAS para o vídeo do usuário (§3.1) a partir das máscaras do pipeline: SAM 2 com caixa + cliques
+    automáticos (contraste). Grava em data/referencia/<vídeo>/ só se lá não houver referências; senão em
+    <pasta>/referencias_propostas/. Devolve (pasta das propostas, n gravadas)."""
+    import pandas as pd
+
+    from . import anotacao, opacidade as op, referencias as rf, video as vid
+
+    root = paths.project_root()
+    cfg = cfgmod.carregar(efetiva, root)
+    if cfg["modo"] == "demo" or not run_id:
+        return None, 0
+    out = root / "results" / run_id
+    d = pd.read_csv(out / "deteccoes.csv")
+    principal = d.pluma.iloc[0]
+    d = d[(d.pluma == principal) & d.detected].reset_index(drop=True)
+    if d.empty:
+        return None, 0
+    alvo = root / "data" / "referencia" / Path(cfg["video"]["arquivo"]).stem
+    if alvo.exists() and any(alvo.glob("f??????.png")):
+        alvo = Path(pasta) / "referencias_propostas"
+    sam = anotacao.Sam2Interativo(root / "modelos" / cfg["segmentacao"]["pesos_sam"])
+    sha = vid.cache_identity(cfg["video"]["arquivo"])["video_sha256"]
+    k = 0
+    for r in d.iloc[np.linspace(0, len(d) - 1, min(n, len(d))).round().astype(int)].itertuples():
+        f, m = vid.read_frame(cfg["video"]["arquivo"], int(r.frame)), vid.load_mask_file(r.arquivo)
+        ys, xs = np.nonzero(m)
+        lum = op.luminancia_linear(f)
+        ceu, _ = op.ceu_em_volta(lum, m, (4, 30))
+        clara = not op.diagnostico(lum, ceu, m)["beer_lambert_valido"]
+        res = rf.propor(f, int(r.frame), (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), (float(r.fonte_x), float(r.fonte_y)),
+                        sam, alvo, cfg["video"]["arquivo"], sha, clara=clara)
+        k += bool(res.get("ok"))
+    if k:
+        rf.folha_revisao(cfg["video"]["arquivo"], alvo, alvo / "folha_revisao.png")
+    return alvo, k
+
+
+def _fmt(v, nd=2):
+    try:
+        return f"{float(v):.{nd}f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def relatorio(efetiva, pasta, dec, run_id, erros, refs=None):
+    """results/<execução>/relatorio.md: guia item por item e perguntas 1–5, com números do registro desta execução."""
+    root = paths.project_root()
+    cfg = cfgmod.carregar(efetiva, root)
+    R = _registro(run_id)
+    out = root / "results" / run_id if run_id else None
+    met, mov, vh, vo = R.get("metricas", {}), R.get("movimento", {}), R.get("vento_horas") or {}, R.get("vento_observado") or {}
+    vento, dp = R.get("vento", {}), R.get("direcao_pluma") or {}
+    nome_video = "DEMO (vídeo sintético, verdade conhecida)" if cfg["modo"] == "demo" else Path(cfg["video"]["arquivo"]).name
+    L = [f"# Relatório — {nome_video}", "",
+         f"Execução `{run_id}` ({R.get('ts_utc', '?')}); config `{dec['config_usuario']}` → `config_efetiva.yaml`; commit `{R.get('git', '?')}`.",
+         "Rótulos: **medido** (do vídeo), **dado** (config/ERA5/estação), **modelo** (depende de hipóteses). Números com incerteza "
+         "quando existe; \"inconclusivo\" é resposta válida.", ""]
+    if erros:
+        L += ["## ⚠ Erros na execução", "Células do notebook que falharam (o resto rodou):"] + [f"- célula {e['celula']}: `{e['erro']}`" for e in erros[:4]]
+        if len(erros) > 4:
+            L.append(f"- … e mais {len(erros) - 4} células que dependiam da primeira falha.")
+        if any("faltam sementes" in e["erro"] for e in erros):
+            L += ["", "**O que fazer:** nenhuma semente automática foi aceita (detecção recusada e opacidade sem região ligada ao topo da "
+                  "chaminé). Causa mais provável: topo da chaminé errado — confira `topo_estimado.png` e preencha `chamine.topo_xy_px`; "
+                  "ou marque 1–3 cliques na pluma (o notebook 02 abre a ferramenta) e rode de novo."]
+        L.append("")
+    m = cfg["metadados"]
+    L += ["## 1. Entradas e diagnóstico (guia §3)",
+          f"- Fonte: {m['fonte'] or 'não informada'}; local: {m['local'] or 'não informado'}; câmera: {m['camera'] or 'não informada'}.",
+          f"- Data/hora local: {m['data_hora_local'] or 'NÃO INFORMADA (ERA5 não calculado)'} ({m['fuso']}); incerteza do horário: {m['incerteza_horario_s'] or '—'} s.",
+          f"- Câmera: lat {cfg['camera']['lat']}, lon {cfg['camera']['lon']} (± {cfg['camera']['incerteza_posicao_m'] or '?'} m); azimute {cfg['camera']['azimute_graus']} ({cfg['camera']['azimute_referencia']}).",
+          f"- Vídeo: {dec.get('diagnostico', {})}.",
+          "- Decisões automáticas desta execução:"] + [f"  - {x}" for x in dec["decisoes"]] + [f"  - AVISO: {x}" for x in dec["avisos"]] + [""]
+    seg = R.get("segmentacao", {})
+    L += ["## 2. Detecção e segmentação (§1, §7) — medido",
+          f"- Segmentação: {seg.get('modo', '?')} (detector {seg.get('detector', '?')}; SR {R.get('segmentacao', {}).get('superres', 'não')}).",
+          f"- Sementes: " + "; ".join(f"trecho {s['trecho']}: " + ", ".join(f"{c} ← {v['fonte']} (quadro {v['quadro']})" for c, v in s.get("sementes", {}).items())
+                                     for s in (R.get("sementes") or [])) if R.get("sementes") else "- Sementes: modo quadro (detector em cada quadro).",
+          f"- Fração de quadros analisados com máscara: {_fmt(met.get('deteccao'))}; por trecho: {met.get('deteccao_por_trecho')}.",
+          f"- Atributos aparentes por quadro (área, largura, altura, razão, centroide, orientação, fração da imagem): `results/{run_id}/atributos_aparentes.csv`.",
+          f"- Vídeo de saída: `{(R.get('saida_video') or {}).get('mp4', '—')}`; revisão de qualidade: {(R.get('revisao_qualidade') or {}).get('nota', '—')}.", ""]
+    L += ["## 3. (i) Deslocamento APARENTE na imagem (§8) — medido, em pixels",
+          f"- Pares de fluxo óptico: {met.get('pares_fluxo_optico', '—')} (par = {mov.get('dt_s', '—')} s; câmera descontada: {mov.get('camera_descontada')}).",
+          "- Velocidade por trecho (px/s na escala do 1º trecho; combinação = média ponderada pelo inverso da variância):"]
+    for p, comps in (mov.get("por_pluma") or {}).items():
+        for nome in ("subida", "lateral"):
+            c = comps.get(nome, {})
+            pts = "; ".join(f"trecho {t['trecho']}: {_fmt(t['media'], 1)} ± {_fmt(t['ep'], 1)}" for t in c.get("por_trecho", []))
+            cb = c.get("combinacao", {})
+            L.append(f"  - {p}, {nome}: {pts} → combinação {_fmt(cb.get('media'), 1)} ± {_fmt(cb.get('sigma'), 1)} ({cb.get('nota', '')})")
+    L += [f"- Tendência da área por trecho: " + "; ".join(f"trecho {t['trecho']}: {t['veredito']}" for t in (met.get("tendencia_area_aparente") or [])), ""]
+    L += ["## 4. (ii) Vento (§9) — dado (ERA5/estações), NÃO medido no vídeo"]
+    if vento.get("fonte") in (None, "ausente"):
+        mot = [x for x in (R.get("modelo_difusao") or {}).get("motivos", []) if x.startswith("falta")]
+        L += [f"- Não calculado: {mot[0] if mot else 'falta data/hora (ERA5) ou vento manual'}."]
+    else:
+        L += [f"- Fonte {vento.get('fonte')}: U = {_fmt(vento.get('U_m_s'))} m/s (± {_fmt(100 * (vento.get('incerteza_rel') or np.nan), 0)}%) para {_fmt(vento.get('para_graus'), 0)}°; "
+              f"nível {vento.get('nivel_m')} m; dispersão da direção {_fmt(vento.get('dispersao_direcao_graus'), 0)}°; instante {vento.get('instante_utc')} UTC.",
+              f"- Horas vizinhas: {vh.get('resumo', '—')}; precipitação (mm/h): {vh.get('precipitacao_mm_h', '—')}.",
+              f"- Estações: {list((vo.get('estacoes') or {}).keys()) or 'nenhuma'}."]
+    L += ["", "## 5. Direção observada × vento (pergunta 4)",
+          f"- Lado esperado pelo vento: **{dp.get('lado_esperado', '—')}** ({dp.get('motivo', '—')}).",
+          f"- Azimute da pluma pelo vídeo: {('não calculado' if not dp.get('azimute_video') else _fmt(dp['azimute_video'].get('azimute'), 0) + '° ± ' + _fmt(dp['azimute_video'].get('sigma'), 0) + '° (' + dp['azimute_video'].get('motivo', '') + ')')}.",
+          "- Compatibilidade de direções é evidência de associação possível, não prova de causa (§9).", "",
+          "## 6. (iii) Modelo físico (trajetória, área, K) — MODELO, com hipóteses"]
+    md = R.get("modelo_difusao", {})
+    L += [f"- Modelo de advecção-difusão: {'aplicado' if md.get('aplicado') else 'NÃO aplicado'}" + (f" — motivos: {'; '.join(md.get('motivos', []))}" if not md.get("aplicado") else
+          f": K = {_fmt(met.get('K_ajuste'))} m²/s (incerteza no notebook)."),
+          "- Hipóteses: vista lateral, vento e K constantes, pluma esbelta deitada pelo vento, borda = limiar de concentração (docs/metodologia.md §5).",
+          "- Mapa (E7): `mapa.html` nesta pasta (se houver coordenadas da câmera).", ""]
+    L += ["## 7. Perguntas de pesquisa (guia §2) para ESTE vídeo",
+          f"1. Detector em condições diferentes: neste vídeo, máscara em {_fmt(100 * (met.get('deteccao') or np.nan), 0)}% dos quadros analisados; "
+          "comparação entre vídeos (Moorburg × Joinville) em docs/RELATORIO_NOITE.md (F4).",
+          f"2. Segmentação consistente: IoU com o quadro anterior em `atributos_aparentes.csv`; IoU contra referências: "
+          f"{_fmt(met.get('iou_manual'), 3) if met.get('iou_manual') is not None else 'só depois de revisar as referências propostas (seção 8)'}.",
+          "3. Variação de área, orientação e centroide: séries em `atributos_aparentes.csv` e figura `atributos_aparentes.png`; tendência por trecho acima.",
+          f"4. Direção × vento: {dp.get('lado_esperado', '—')} (ver seção 5).",
+          f"5. Super-resolução: {[x for x in dec['decisoes'] if 'super-resolução' in x] or 'decisão na config'}; testes do projeto em docs/metodologia.md §10.", ""]
+    L += ["## 8. Validação com este vídeo (§3.1)"]
+    if refs and refs[1]:
+        L += [f"- {refs[1]} referências PROPOSTAS em `{refs[0]}` (folha `folha_revisao.png`). Revise (corrija com `pluma.anotacao.abrir`) e recalcule:",
+              f"  `.venv/bin/python -m pluma.referencias results/{run_id}/deteccoes.csv {refs[0]}`"]
+    else:
+        L += ["- Sem referências propostas nesta execução."]
+    L += ["", "## 9. Limitações", "- Máscara do SAM 2 = proposta a revisar (§7); referências propostas também vêm do SAM (favorecem o SAM).",
+          "- Escala m/px só com coordenadas da chaminé e campo de visão; sem elas, medidas em pixels.",
+          "- ERA5 = grade de ~28 km, horária; não descreve o microambiente; data/hora aproximada entra como incerteza.",
+          "- Câmera: só trechos estáveis; o desconto do movimento usa só a translação no topo da chaminé.",
+          "- Topo da chaminé estimado automaticamente (se foi o caso) pode estar errado: conferir `topo_estimado.png`."]
+    (Path(pasta) / "relatorio.md").write_text("\n".join(L) + "\n")
+    return Path(pasta) / "relatorio.md"
+
+
+def executar(caminho, saida=None, referencias=True):
+    efetiva, pasta, dec = preparar(caminho, saida)
+    print("config efetiva:", efetiva, flush=True)
+    for x in dec["decisoes"]:
+        print(" -", x, flush=True)
+    nb, run_id, erros = executar_notebook(efetiva, pasta)
+    print("execução:", run_id, "| erros:", erros or "nenhum", flush=True)
+    refs = propor_referencias(efetiva, run_id, pasta) if referencias and run_id else None
+    try:
+        mp = fazer_mapa(efetiva, run_id, pasta) if run_id else None
+    except Exception as e:      # o mapa é extra: falha não derruba o relatório
+        mp = None
+        print("mapa não gerado:", type(e).__name__, e, flush=True)
+    rel = relatorio(efetiva, pasta, dec, run_id, erros, refs)
+    if mp:
+        with open(rel, "a") as fh:
+            fh.write(f"\n## Mapa\n- `{Path(mp).name}` (HTML estático; fundo Esri; setor a favor do vento = estimativa de modelo).\n")
+    print("relatório:", rel, flush=True)
+    return dict(pasta=pasta, run_id=run_id, erros=erros, relatorio=rel, referencias=refs)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="python -m pluma.rodar", description="Roda o projeto inteiro para uma config.")
+    ap.add_argument("config", help="arquivo YAML (ex.: config/meu_video.yaml)")
+    ap.add_argument("--saida", help="pasta de saída (padrão: results/execucao-<data>)")
+    ap.add_argument("--sem-referencias", action="store_true", help="não gerar referências propostas")
+    a = ap.parse_args(argv)
+    r = executar(a.config, a.saida, referencias=not a.sem_referencias)
+    return 1 if r["run_id"] is None else 0
+
+
+
+def _vizinhos_era5(arquivo, lat, lon, instante_utc):
+    """(lat, lon, para_graus, U) do vento a 100 m (ou 10 m) nas 4 células do ERA5 em volta do ponto, na hora mais próxima."""
+    import xarray as xr
+
+    from .wind import speed_direction
+
+    ds = xr.open_dataset(arquivo)
+    t_n = next(n for n in ("valid_time", "time") if n in ds.coords)
+    lat_n = "latitude" if "latitude" in ds.coords else "lat"
+    lon_n = "longitude" if "longitude" in ds.coords else "lon"
+    d = ds.sel({t_n: np.datetime64(str(instante_utc)[:19])}, method="nearest")
+    la, lo = np.sort(d[lat_n].values), np.sort(d[lon_n].values)
+    i, j = int(np.clip(np.searchsorted(la, lat) - 1, 0, len(la) - 2)), int(np.clip(np.searchsorted(lo, lon) - 1, 0, len(lo) - 2))
+    h = "100" if "u100" in d else "10"
+    out = []
+    for a in la[i:i + 2]:
+        for b in lo[j:j + 2]:
+            p = d.sel({lat_n: a, lon_n: b})
+            U, para, _ = speed_direction(float(p[f"u{h}"]), float(p[f"v{h}"]))
+            out.append((float(a), float(b), float(para), float(U)))
+    return out
+
+
+def fazer_mapa(efetiva, run_id, pasta):
+    """Mapa HTML (E7) a partir da config e do registro da execução. Devolve o caminho (ou None)."""
+    from . import mapa
+
+    root = paths.project_root()
+    cfg = cfgmod.carregar(efetiva, root)
+    R = _registro(run_id)
+    if cfg["modo"] == "demo" or cfg["camera"]["lat"] is None:
+        return None
+    geo, vento, dp = R.get("geometria") or {}, R.get("vento") or {}, R.get("direcao_pluma") or {}
+    fonte = (cfg["chamine"]["lat"], cfg["chamine"]["lon"]) if cfg["chamine"]["lat"] is not None else None
+    az = dp.get("azimute_video") or {}
+    viz = None
+    era = (vento.get("era5") or {}).get("arquivo")
+    if era and fonte and vento.get("instante_utc"):
+        try:
+            viz = _vizinhos_era5(era, fonte[0], fonte[1], vento["instante_utc"])
+        except Exception:
+            viz = None
+    return mapa.gerar(Path(pasta) / "mapa.html", cfg["camera"]["lat"], cfg["camera"]["lon"], geo.get("azimute_verdadeiro"), geo.get("hfov_graus"),
+                      fonte, False, vento.get("para_graus"), vento.get("U_m_s"), vento.get("dispersao_direcao_graus"),
+                      az.get("azimute") if az.get("motivo") == "definido" else None, az.get("sigma"), viz,
+                      titulo=Path(str(cfg["video"]["arquivo"])).name)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,6 +1,18 @@
-# Modelo para os SEUS dados. Copie, preencha e aponte o notebook para o novo arquivo.
+# ============================================================================================================
+# CONFIG DO SEU VÍDEO. Preencha e rode UM comando (da raiz do projeto):
+#     .venv/bin/python -m pluma.rodar config/meu_video.yaml        (ou o notebook notebooks/00_projeto_completo.ipynb)
+#
+# OBRIGATÓRIO (mínimo):   video.arquivo | camera.lat, camera.lon | camera.azimute_graus (+ azimute_referencia)
+# RECOMENDADO:            metadados.data_hora_local + fuso (-> vento ERA5) | chamine.lat/lon (-> escala em metros e
+#                         direção em graus) | chamine.topo_m (altura do topo da chaminé, m) | camera.focal_equiv_mm
+# OPCIONAL (o comando estima/mede se ficar null): video.trechos (câmera parada), video.fps_analise,
+#                         chamine.topo_xy_px (topo no 1º quadro: ESTIMADO, confira results/execucao-*/topo_estimado.png),
+#                         sementes/cliques (semente automática: detecção -> opacidade), parâmetros em pixels.
+# O que faltar sai "não calculado: falta X" no relatório (results/execucao-<data>/relatorio.md); o resto roda.
+# Depois: revise as referências PROPOSTAS (folha_revisao.png) e recalcule o IoU com o comando que o relatório mostra.
+# ============================================================================================================
 # null = não medido. Caminhos relativos partem da raiz do projeto (pluma-chamine/).
-# Chaves de API NÃO vão aqui: ROBOFLOW_API_KEY e CDS em variável de ambiente ou Secrets do Colab.
+# Chaves de API NÃO vão aqui: ROBOFLOW_API_KEY no arquivo .env; chave do CDS em config/chaves.py.
 modo: video                     # video | demo
 
 video:

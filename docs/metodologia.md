@@ -287,6 +287,32 @@ Pode criar bordas e textura falsas. Avaliação (notebook 03): mesmos quadros em
   No 2º trecho (zoom 1,72) chega a 0,84; no 1º, 0,24–0,62. É melhor que qualquer detector em Joinville (≤ 0,33) e pior que os cliques. **Viés:** o limiar foi escolhido entre três valores no próprio Joinville, o único vídeo de fumaça escura (em Moorburg a opacidade não vale), então o número está otimista.
 - **Limitações:** gama e exposição automática da câmera, compressão do vídeo, céu não uniforme (nuvens atrás da pluma), espalhamento e luz do sol na face da pluma, plumas brancas.
 
+## 10c. K pelos perfis de opacidade (E6, extra da noite; `pluma.k_opacidade`, `experimentos/f10_k_opacidade.py`)
+
+- **Método:**
+  - Em faixas ao longo do eixo da pluma (direção do fluxo medido, E4), σ² é o segundo momento transversal do perfil.
+  - O peso é τ (Beer-Lambert) ou, na pluma clara, o contraste |I − I_céu|/I_céu (aproximação: só vale para pluma opticamente fina).
+  - O limiar de peso é relativo a cada faixa; um limiar global cortaria as caudas longe da fonte e subestimaria σ² pela metade (erro encontrado e corrigido no teste).
+  - t = x / v, com a velocidade aparente medida. Ajuste σ² = σ0² + 2Kt (Theil-Sen), K = inclinação/2 × (m/px)².
+  - Monte Carlo em escala (log-normal), velocidade e inclinação (bootstrap sobre os quadros).
+- **Validação:** pluma gaussiana sintética com K conhecido, recuperado com erro < 10% (`tests/test_k_opacidade_f10.py`).
+- **O DEMO não serve para validar este método:** o sintético desenha a opacidade como uma sigmoide íngreme em torno da borda visível (α = A_MAX / (1 + e^(−6(razão − 1)))). O perfil é um platô que segue a borda h(x), não uma gaussiana, e o K dá ≈ 0 (−0,06 m²/s, IC95 [−0,33; 0,19]; verdade 2).
+- **Joinville (trecho 0, τ):** K = −0,26 m²/s (IC95 [−1,78; −0,04]): a largura não cresce ao longo da subida. A pluma sobe com empuxo (não é advecção-difusão passiva) e é cortada pela máscara e pelo fundo variável → **não aplicável**.
+- **Conclusão:** o método está implementado e validado em pluma gaussiana, mas não se aplica aos dois vídeos disponíveis. Não entra no pipeline padrão. Para usá-lo, é preciso uma pluma deitada pelo vento, escura (Beer-Lambert válido) e com escala calibrada.
+- **Limitações:** gama e exposição automática da câmera, compressão, céu não uniforme, plumas brancas (espalhamento), empuxo perto da chaminé (`x_min`), perspectiva ignorada.
+
+## 10d. Mapa (E7, extra da noite; `pluma.mapa`, gerado por `pluma.rodar`)
+
+- **Formato:** HTML estático (`results/execucao-*/mapa.html`), sem servidor, com fundo de satélite gratuito da **Esri** (World Imagery, com atribuição), não Google; OpenStreetMap como camada alternativa.
+- **Conteúdo:**
+  - câmera e cone de visão (eixo e HFOV da geometria);
+  - chaminé, com anéis de 100/250/500/1000 m;
+  - seta do vento ERA5 (dado), comprimento ∝ U;
+  - setor a favor do vento (± dispersão da direção, 1 km), rotulado **"estimativa de modelo"**: é área de influência relativa, não concentração;
+  - em calmaria (< 0,5 m/s), um círculo de 300 m (dispersão sem direção preferencial);
+  - seta da direção medida no vídeo (verde), quando calculada;
+  - setas do ERA5 nas 4 células vizinhas, ~28 km entre si: aparecem ao afastar o zoom.
+
 ## 11. Impacto de cada variável
 
 | Variável | Efeito | Cuidado |

@@ -78,7 +78,8 @@ PADRAO = {
     "ambiente": {"temperatura_C": None, "orvalho_C": None},
     "deteccao": {
         "detector": "roboflow",            # "roboflow" (workflow do usuário), "roboflow_modelo" (público do Universe), "ultralytics", "sam3_texto" ou "fundo" (DEMO)
-        "roboflow_url": None,              # a chave vem de ROBOFLOW_API_KEY (variável ou Secrets)
+        "roboflow_url": "https://serverless.roboflow.com/gustavo-cassiolato-unifesp-br/workflows/smoke-plume-from-chimney-vsmoke-plume-from-chimney-tu9hz-2-yolo26s-t1-logic",
+                                           # workflow YOLO do usuário (padrão); a chave vem de ROBOFLOW_API_KEY (variável ou Secrets)
         "roboflow_modelo": None,           # detector "roboflow_modelo": modelo público do Universe, ex.: "chimney-pgkuy/1"
         "pesos_yolo": None,                # .pt para "ultralytics"
         "conf_min": 0.25,

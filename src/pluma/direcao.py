@@ -36,7 +36,9 @@ def lado_por_trecho(v_fb, ep_fb, v_lk=None, ep_lk=None, k=2.0):
 def lado_esperado(vento_para_graus, velocidade_m_s, azimute_camera, sigma_dir_graus=0.0, sigma_az_graus=0.0, k=2.0):
     """Lado da imagem para onde o vento leva a pluma. Δ = vento − eixo da câmera; direita se sen Δ > 0.
     Devolve (lado, Δ, σΔ, motivo)."""
-    if velocidade_m_s is None or not np.isfinite(velocidade_m_s) or velocidade_m_s < CALMO_M_S:
+    if velocidade_m_s is None or not np.isfinite(velocidade_m_s) or not np.isfinite(vento_para_graus):
+        return "inconclusivo", np.nan, np.nan, "sem vento (não calculado)"
+    if velocidade_m_s < CALMO_M_S:
         return "inconclusivo", np.nan, np.nan, f"calmo ({velocidade_m_s:.2f} m/s < {CALMO_M_S} m/s): direção sem sentido"
     d = (vento_para_graus - azimute_camera + 180) % 360 - 180
     s = float(np.hypot(sigma_dir_graus, sigma_az_graus))

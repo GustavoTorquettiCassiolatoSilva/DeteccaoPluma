@@ -35,7 +35,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 | Fonte, data, horário, local, câmera, resolução, condições de captura | `metadados` da config: Joinville completo; Moorburg completo exceto data/hora (desconhecida: registrada como pendente, sem inferir) | OK | F1 |
 | Exemplos variados da pluma | Joinville (fumaça escura, 2 trechos, zoom) + Moorburg (vapor branco, 91 s) + DEMO (1 e 2 plumas) | OK | F1 |
 | Exemplos de estruturas parecidas que não são pluma (nuvens, vapor, neblina) | `data/negativos/` (34 recortes: 13 nuvem, 10 céu, 11 estrutura; `pluma.negativos`) | OK (medição de falsos positivos na F4) | F2 |
-| Validar com o vídeo capturado pelo aluno | `config/meu_video.yaml` (vídeo ainda não existe) | PARCIAL: ponto de entrada e revisão pendentes | F9 |
+| Validar com o vídeo capturado pelo aluno | `python -m pluma.rodar config/meu_video.yaml`: referências propostas + folha de revisão + comando de recálculo (`python -m pluma.referencias`) | PARCIAL: pronto; falta o vídeo do aluno | F9 |
 | Coordenadas da câmera/área, horário e referência temporal | config (`camera`, `chamine`, `metadados.data_hora_local`, `fuso`) | OK | — |
 | Horários em UTC mantendo o fuso original | `wind.local_to_utc`, registro guarda os dois | OK | — |
 | Precisão/incerteza da localização | `incerteza_posicao_m`, Monte Carlo (`geometry.position_monte_carlo`) | OK | — |
@@ -84,7 +84,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). Atualizado ao longo da noite.
 | Registrar períodos sem detecção; não interpolar | `tracking.detection_gaps`, estado "descartado"/"sem máscara" no vídeo | OK | — |
 | Δc em pixels | `atributos_aparentes.csv` (`dcx_px`, `dcy_px`, `desloc_px`) | OK | — |
 | Velocidade só com intervalo e calibração | `flow.movimento` (px/s e m/s com escala) | OK | — |
-| Distinguir (i) deslocamento aparente, (ii) vento, (iii) trajetória por modelo | notebook 02 A / B / C | PARCIAL: relatório final separado pendente | F9 |
+| Distinguir (i) deslocamento aparente, (ii) vento, (iii) trajetória por modelo | `relatorio.md` (seções 3, 4 e 6 separadas e rotuladas medido/dado/modelo); mapa com 'estimativa de modelo' | OK | F9, F11 |
 
 ## §9 ERA5
 

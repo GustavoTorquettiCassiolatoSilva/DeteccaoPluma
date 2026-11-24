@@ -16,6 +16,9 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
 | F6 Escolha do pipeline | feita: critério declarado; C (detector por quadro) ganha no desenvolvimento por 0,025 mas colapsa no teste (0,142); fica A (SAM 2 em vídeo + semente detecção → opacidade → cliques), SR auto; Joinville sem cliques 0,516 (1º trecho bom, 2º falha); proteção contra o SAM 3 travar a máquina | (ver git log) | 01:00 → 01:15 |
 | F7 Direção e verificação | feita: lado só com significância + concordância (senão inconclusivo), calmaria também no ERA5, Δ cruzando 0/180 → inconclusivo, ressecção do rumo (Moorburg 150,6° ± 8,0°), azimute da pluma em graus por projeção (Moorburg ~129–138° se a chaminé está a 230–330 m), precipitação do ERA5, frase do ERA5 corrigida | (ver git log) | 01:12 → 01:20 |
 | F8 Treino do YOLO | feita: dataset por pseudo-rótulos, divisão gravada antes (sem vazamento, Δt ≥ 11 s), yolo11n do Hugging Face (sha256 conferido), CPU 15 épocas, registro completo; validação mAP50 0,645, teste Joinville 0,143 → não adotado | (ver git log) | 01:22 → 01:45 |
+| F9 Ponto de entrada único | feita: `python -m pluma.rodar <config>` + `notebooks/00_projeto_completo.ipynb`; config efetiva (trechos, fps, px escalados, topo estimado com conferência cruzada, SR auto), pipeline sem vento, relatório item por item, referências propostas, mapa; testes: DEMO ok, Moorburg mínimo ok do início ao fim, Joinville mínimo: topo INCERTO → para e explica; com só o topo informado: ver resultado | (ver git log) | 01:32 → 02:05 |
+| F10 K por perfis de opacidade (extra) | feita: método validado em pluma gaussiana (erro < 10%); DEMO não serve de teste (opacidade saturada no sintético); Joinville: não aplicável (pluma com empuxo) | (ver git log) | 01:45 → 01:55 |
+| F11 Mapa folium (extra) | feita: HTML estático, satélite Esri, câmera/cone/fonte/anéis/vento/setor 'estimativa de modelo'/calmaria/células ERA5; gerado pelo `pluma.rodar` | (ver git log) | 01:50 → 01:58 |
 
 ## 3. Resultados (preenchido ao longo da noite)
 
@@ -113,6 +116,35 @@ Este arquivo é atualizado ao fim de CADA fase; se a noite parar no meio, a últ
   SAM 2 nas referências: Moorburg-validação IoU 0,266, Joinville 0,049; falsos positivos 19/28 negativos fora do treino.
   **Não adotado**: 41 imagens de uma cena não generalizam para outro local/céu/fumaça. O §6 fica cumprido (treino com
   registro), mas um detector útil precisa de dados variados (vários vídeos, rótulos revisados).
+
+### Ponto de entrada único (F9)
+- `python -m pluma.rodar config/meu_video.yaml` (ou `notebooks/00_projeto_completo.ipynb`) → `results/execucao-<data>/`:
+  `config_efetiva.yaml` + `decisoes.json` (tudo o que foi medido/estimado), `02_pipeline_executado.ipynb`, `relatorio.md`,
+  `topo_estimado.png`, `mapa.html`, referências propostas + `folha_revisao.png`.
+- Medido/estimado automaticamente: trechos de câmera parada; fps de análise (~60 quadros); passo do SAM 2; parâmetros em px
+  escalados pela resolução (referência 848 px); topo da chaminé (forma: ponta mais estreita da região persistente; conferido
+  por um 2º método, o movimento: ponta a montante do fluxo; se discordam > 10% do quadro → "INCERTO, preencha"); SR auto.
+- Notebook 02 agora roda sem vento ("não calculado: falta …") e sem detector (sem chave: sementes por cliques/opacidade).
+- **Testes da troca de vídeo** (configs mínimas, sem trechos, sem topo, sem sementes):
+  - DEMO: roda; relatório ok (K = 1,96).
+  - **Moorburg mínimo** (`config/minimo_moorburg.yaml`: só vídeo, câmera e rumo): **roda do início ao fim sem erro**; topo
+    estimado (1480, 325) × verdade (1477, 320); semente automática por detecção; SR não aplicada (pluma de 434 px).
+  - **Joinville mínimo** (`config/minimo_joinville.yaml`): **não completa** — a estimativa do topo falha (fumaça cinza sobre
+    céu cinza, árvores escuras perto da câmera na mão: forma dá (164, 284), movimento dá (266, 371); verdade (282, 450));
+    o relatório marca INCERTO e explica o que fazer; sem semente aceita o notebook para pedindo topo ou cliques.
+  - **Joinville mínimo + só `topo_xy_px`** (`config/minimo_joinville_com_topo.yaml`; results/execucao-20261124T045853Z):
+    **roda do início ao fim sem erro**; sementes automáticas (detecção recusada → opacidade); IoU contra as referências do
+    usuário **0,513** (quadros 0/48/96: 0,71/0,68/0,82; 378/420: 0,17/0,20 — 2º trecho com zoom, semente pequena demais).
+
+### K por perfis de opacidade (F10, extra; metodologia §10c)
+- Validado em pluma gaussiana sintética (K recuperado com erro < 10%). DEMO: K ≈ 0 (o sintético desenha a opacidade
+  saturada com borda nítida: não serve para este método). Joinville: K = −0,26 m²/s (IC95 [−1,78; −0,04]) → **não
+  aplicável** (pluma com empuxo subindo; a largura não cresce com a subida). Não entra no pipeline padrão.
+
+### Mapa (F11, extra; metodologia §10d)
+- `results/execucao-*/mapa.html` (e `results/mapa_teste/mapa.html` para Joinville): satélite Esri, câmera + cone, chaminé
+  + anéis 100/250/500/1000 m, seta do vento ERA5 (dado), setor a favor do vento rotulado "estimativa de modelo", círculo em
+  calmaria, seta da direção medida no vídeo (se calculada), setas do ERA5 nas 4 células vizinhas.
 
 ## 4. Pipeline escolhido e como trocar (F6; detalhes em docs/metodologia.md "Escolha do pipeline")
 - **Escolhido: SAM 2 em modo vídeo com semente** (`segmentacao.modo: video`), sementes na ordem `sam3_texto` (pula se

@@ -4,6 +4,16 @@ Projeto final de Modelagem Computacional (UNIFESP, Profa. Raquel Lobosco). Detec
 
 > **Escopo:** chaminés de caldeira (poluente/vapor). Sem chama, sem refinaria, sem incêndio.
 
+## Como rodar com o MEU vídeo (5 passos)
+
+1. Copie o vídeo para `data/` (ex.: `data/meu_video.mp4`). `data/` não é versionado.
+2. Abra `config/meu_video.yaml` e preencha o **mínimo**: `video.arquivo`, `camera.lat`/`camera.lon` e `camera.azimute_graus` (+ `azimute_referencia`: `magnetico` para bússola, `verdadeiro` para mapa). **Recomendado:** `metadados.data_hora_local` + `fuso` (vento ERA5), `chamine.lat`/`lon` (escala em metros e direção em graus) e `chamine.topo_m` (altura da chaminé). O cabeçalho do arquivo explica cada campo.
+3. Confira as chaves: `ROBOFLOW_API_KEY` no `.env` (detector) e a chave do CDS em `config/chaves.py` (ERA5).
+4. Rode **um** comando, da raiz: `.venv/bin/python -m pluma.rodar config/meu_video.yaml`, ou o notebook `notebooks/00_projeto_completo.ipynb`. Ele mede os trechos de câmera parada, estima o topo da chaminé, decide a super-resolução, roda o pipeline (SAM 2 em vídeo + semente automática), gera o vídeo com sobreposição, o mapa e `results/execucao-<data>/relatorio.md`. O que faltar sai "não calculado: falta X".
+5. **Valide (guia §3.1):** confira `topo_estimado.png`; revise as referências PROPOSTAS (`folha_revisao.png`; corrija com `pluma.anotacao.abrir`) e recalcule o IoU com o comando indicado no relatório (`python -m pluma.referencias ...`).
+
+Trocar de método é uma linha da config (`segmentacao.modo`, `deteccao.detector`, `segmentacao.sementes`, `superres.modo`); ver `docs/metodologia.md`, "Escolha do pipeline".
+
 ## Perguntas e onde são respondidas
 
 | Pergunta do guia | Onde |
