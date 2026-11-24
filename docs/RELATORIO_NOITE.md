@@ -510,7 +510,85 @@ Pytest (estimador): 25 testes. Eles cobrem:
 7. **Célula 24 do notebook 02 (IoU contra referências) quebrava em Moorburg**: `f*.png` pegava `f000120_contraste.png`.
    Agora só entram `f<quadro>.png`.
 
-### Não corrigido (decisão do usuário)
-- **Detector `fundo` + super-resolução ligada** dá erro de forma (o fundo fica na resolução original). É uma falha
-  antiga da detecção, que não foi mexida: `pluma.conferir` avisa e as configs sintéticas usam `superres.modo: nunca`.
-  O `fundo` só é usado no DEMO e nos testes.
+### Ajustes finais pedidos pelo usuário (24/11/2026, noite)
+
+**1. Detector `fundo` com super-resolução ligada: CORRIGIDO** (commit `6acb7cf`).
+- Antes: o fundo ficava na resolução original e o quadro chegava ampliado (SwinIR ×4), o que dava erro de forma.
+- Agora o quadro é reduzido ao tamanho do fundo, a comparação é feita lá (os detalhes inventados pela SR não viram
+  pluma), e a máscara volta ampliada.
+- Teste novo no pytest. Conferido ponta a ponta na config que quebrava (`visada_aproxima`, SR auto aplicada):
+  sem erro, máscara em 100% dos quadros (`results/fundo_sr_teste/`). Saiu o aviso do `pluma.conferir`.
+
+**2. SAM 3 como semente de RESERVA** (commits `c98e1fb`, `6675ad4`, mais o script isolado). Ordem padrão:
+`[deteccao, cliques, sam3_texto, opacidade]` (`config.py`, `exemplo.yaml`, `meu_video.yaml`, `teste_moorburg.yaml`
+e a do teste A).
+- **Como roda** (`pluma.sam3_reserva`):
+  - processo separado, só quando a detecção e os cliques falharam;
+  - sob `systemd-run --user --scope` com MemoryMax = RAM disponível − 1 GB e MemorySwapMax = swap livre;
+  - a proteção conta **RAM disponível + swap livre** contra o pico estimado (2,2 × os pesos ≈ 7,1 GB, mais 1 GB de folga);
+  - sem memória, sem pesos, processo morto ou mais de 30 min: pula para a opacidade, com aviso no relatório;
+  - cache por quadro; `YOLO_AUTOINSTALL=false` sempre (`pluma/__init__` e processos filhos).
+- **Texto:** "smoke" e "steam" no mesmo quadro (a imagem é codificada uma vez). Fica a máscara aceita (ligada ao topo e
+  validada como as outras sementes) de maior confiança. Isso vai para `sam3_reserva.json` → `decisoes.json`
+  ("sam3_reserva") → relatório.
+- **Joinville sem cliques, pipeline completo** (`results/sam3_reserva_teste/exec/`):
+  - a detecção foi recusada (céu, 38% do quadro) e não havia cliques;
+  - o SAM 3 **não coube**: 3,1 GB de RAM + 3,4 GB de swap livres contra ~7,1 GB, porque o notebook já segura o SAM 2;
+  - a semente saiu pela opacidade, com o aviso.
+  Defeito achado e corrigido aqui: o `sam3_reserva.json` não era gravado, porque o caminho relativo da config era
+  resolvido a partir de `notebooks/`.
+- **Joinville, reserva isolada** (`experimentos/sam3_reserva_teste.py`, `results/sam3_reserva_teste/isolado/`, quadro 60):
+  - o processo filho rodou em 52 s, com limite de 3990 MB de RAM mais o swap;
+  - "smoke" (0,81) e "steam" (0,71) foram aceitos; fica "smoke", com 13% do quadro (`semente.png`).
+- **Consequência prática:** nesta máquina de 10 GB, dentro do pipeline, a reserva só roda com outros programas fechados.
+  Senão ela pula, com o aviso, e o resultado sai pela opacidade.
+
+**3. Robustez perto da linha de visada** (commit `35912ea`; `pluma.synthetic.casos_visada`, 32 testes no pytest).
+16 casos: 10°, 20°, 30° e 45° da visada, afastando e aproximando, pluma curta (150 m, larga) e longa (350 m, fina).
+Cada caso foi testado com a máscara verdadeira e com uma mais **estreita** (limiar 0,6, como a do SAM 2, que deixa a
+pluma com cara de mais comprida). Critério: com número, a verdade dentro de 2σ **e** do IC95.
+
+| caso | ψ verdade | vento (para) | máscara verdadeira | máscara estreita (limiar 0,6) |
+|---|---|---|---|---|
+| visada10_afasta_curta | +10° | 48° | inconclusivo: 38° ou 218°; na linha de visada; along. 2.65 | inconclusivo: 38° ou 218°; na linha de visada; along. 3.16 |
+| visada10_aproxima_curta | +170° | 208° | 196° ± 44° (erro -12°); direita; along. 4.92 | inconclusivo; direita; along. 6.73 |
+| visada20_afasta_curta | -20° | 18° | inconclusivo: 38° ou 218°; na linha de visada; along. 3.24 | inconclusivo: 38° ou 218°; na linha de visada; along. 3.35 |
+| visada20_aproxima_curta | -160° | 238° | 247° ± 42° (erro +9°); esquerda; along. 7.7 | 247° ± 45° (erro +9°); esquerda; along. 8.91 |
+| visada30_afasta_curta | +30° | 68° | 125° ± 33° (erro +57°); direita; along. 5.81 | 120° ± 31° (erro +52°); direita; along. 7.53 |
+| visada30_aproxima_curta | +150° | 188° | 172° ± 44° (erro -16°); direita; along. 10.67 | 177° ± 44° (erro -11°); direita; along. 13.19 |
+| visada45_afasta_curta | -45° | 353° | 319° ± 29° (erro -34°); esquerda; along. 7.97 | 321° ± 29° (erro -32°); esquerda; along. 10.0 |
+| visada45_aproxima_curta | -135° | 263° | 278° ± 39° (erro +15°); esquerda; along. 7.96 | 279° ± 40° (erro +16°); esquerda; along. 10.83 |
+| visada10_afasta_longa | +10° | 48° | inconclusivo: 38° ou 218°; na linha de visada; along. 3.8 | inconclusivo: 38° ou 218°; na linha de visada; along. 4.02 |
+| visada10_aproxima_longa | +170° | 208° | 196° ± 42° (erro -12°); direita; along. 6.53 | 198° ± 43° (erro -10°); direita; along. 8.12 |
+| visada20_afasta_longa | -20° | 18° | 360° ± 18° (erro -18°); esquerda; along. 8.37 | 359° ± 19° (erro -19°); esquerda; along. 7.79 |
+| visada20_aproxima_longa | -160° | 238° | 253° ± 39° (erro +15°); esquerda; along. 11.05 | 250° ± 39° (erro +12°); esquerda; along. 13.31 |
+| visada30_afasta_longa | +30° | 68° | 87° ± 21° (erro +19°); direita; along. 7.75 | 88° ± 21° (erro +20°); direita; along. 9.57 |
+| visada30_aproxima_longa | +150° | 188° | 162° ± 41° (erro -26°); direita; along. 16.3 | 164° ± 42° (erro -24°); direita; along. 15.68 |
+| visada45_afasta_longa | -45° | 353° | 334° ± 22° (erro -19°); esquerda; along. 12.79 | 334° ± 22° (erro -19°); esquerda; along. 16.21 |
+| visada45_aproxima_longa | -135° | 263° | 280° ± 28° (erro +17°); esquerda; along. 25.15 | 278° ± 29° (erro +15°); esquerda; along. 31.4 |
+
+- **Nenhuma resposta confiante e errada:** o critério não precisou mudar. A pluma longa e fina passa do limite de
+  alongamento já a 20° e dá número certo (−18° ± 18°): o comprimento visível prende a direção.
+- **O pior caso** é a pluma curta a 30° afastando-se: 125° ± 33° com verdade 68° (1,7σ), por causa do item 4.
+- Ponta a ponta dos 16 casos: abaixo.
+
+**4. Desvio dos oblíquos (30–36° para a perpendicular): causa investigada** (commit `1754451`; metodologia §2d).
+- **Causa:** é do método, mas não da faixa 0–30°.
+  - Com β fixo, cada β dá um ψ, e ψ cai quando β sobe. Acima de um β máximo, o raio do ponto distante tangencia o cone
+    e não há solução (`curta+45`: β verdadeiro 10,8°, sem solução a partir de ~15°).
+  - Perto da tangência, muitos ψ "afastando-se" têm quase o mesmo β. Sortear β uniforme dá à direção um prior ∝ |dβ/dψ|,
+    que quase zera essas direções e empurra para a perpendicular.
+  - Com β 0–15° ou 0–45° sai o mesmo desvio, e tirar o jitter da largura também não muda nada.
+- **Correção com justificativa física testada:** direção uniforme a priori (independente da câmera) e β só como
+  restrição (`prior="direcao"`). Ela **só troca o lado do erro**:
+
+| hipótese | afastando: erro médio (máx.) | aproximando: erro médio (máx.) | decididos | verdade no IC95 |
+|---|---|---|---|---|
+| β uniforme (padrão) | 17° (49°) | 15° (26°) | 35/42 | 35/35 |
+| direção uniforme | 10,5° (31°) | 38° (55°) | 25/42 | 25/25 |
+
+- **Decisão:** padrão mantido; limitação documentada.
+  - Não houve calibração no gerador: ele usa Δz ∝ s^(2/3), e ajustar a faixa de β nele seria circular.
+  - O relatório agora mostra o azimute nas duas hipóteses ("sensibilidade à hipótese sobre a subida"). Se a diferença
+    passa de 1σ, diz que a resposta depende da hipótese, não só dos dados.
+  - O que reduziria o desvio é informação sobre a subida, por exemplo uma 2ª câmera.

@@ -56,7 +56,14 @@ atualize a seção "Estado" ao fim de cada etapa.
   no ponta a ponta e no pytest; linha de visada = inconclusivo com os dois candidatos.
 - [x] 5 Conferência de todas as entradas antes de rodar (`pluma.conferir`); `config/meu_video.yaml` com os campos e as 4 dicas.
 - [x] 6 docs/RELATORIO_NOITE.md "Validação da direção", requisitos_guia, metodologia §2d.
-- Pendente (decisão do usuário): corrigir a falha antiga detector `fundo` + SR; adotar ou não o SAM 3 como semente.
+- Ajustes finais (24/11/2026, noite) — FEITOS:
+  - [x] `fundo` + SR corrigido;
+  - [x] SAM 3 = semente de reserva ([deteccao, cliques, sam3_texto, opacidade]; processo separado com limite RAM + swap;
+    texto smoke/steam automático; YOLO_AUTOINSTALL=false);
+  - [x] 16 casos perto da linha de visada no teste C (pytest e ponta a ponta): nenhuma resposta confiante e errada;
+  - [x] desvio dos oblíquos: causa = prior implícito na direção; a alternativa física só troca o lado do erro -> padrão
+    mantido, sensibilidade no relatório, limitação documentada;
+  - [x] RELATORIO_NOITE e requisitos_guia atualizados.
 
 **Noite 23→24/11/2026: execução autônoma de `docs/tarefa_noturna.md` (aprovada pelo usuário).** Andamento fase a fase em
 `docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert). F6 feita (01:15): pipeline = SAM 2 vídeo + semente (detecção → cliques → opacidade), SR auto. F7 feita (01:20): direção com "inconclusivo", ressecção, azimute por projeção, precipitação. F8 feita (01:45): treino local do YOLO registrado (não adotado). F9 feita (02:05): `python -m pluma.rodar` + notebook 00. F10 e F11 (extras) feitas. F12 feita (02:15): relatório final, README, requisitos com status. **Noite concluída; nenhum push.**

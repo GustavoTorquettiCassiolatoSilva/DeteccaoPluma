@@ -104,13 +104,34 @@ vídeo de saída (uma linha) e para o mapa (seta a partir da chaminé, com o com
   - (c) inconclusivo, com os dois candidatos (rumo da chaminé, se afastando, e o oposto, se vindo na direção da câmera, ± ~20°);
   - (d) sem alcance.
   No teste C o alongamento foi 2,1–2,3 nos casos de linha de visada com a máscara verdadeira e 2,2–3,7 com a do SAM 2; nos demais, ≥ 5,4 (Moorburg real: 9,5). O limite de 4,5 foi calibrado nessas cenas e a folga é pequena (3,7 × 5,4): uma pluma oblíqua muito larga pode cair como "linha de visada", e a resposta passa a ser inconclusiva (nunca errada). Sem esta regra, "visada_afasta" saía 120° ± 40° (IC95 46°–185°) com verdade 41°: confiante e errado.
+- **Perto da linha de visada** (10°, 20°, 30° e 45°; afastando e aproximando; plumas curtas e longas, também com a
+  máscara mais estreita, como a do SAM 2): a 10° afastando, a resposta é "na linha de visada". Nos demais casos, a verdade
+  fica dentro de 2σ e do IC95, ou a resposta é inconclusiva. O critério não precisou mudar.
+  - A pluma longa e fina passa do limite de alongamento já a 20° da visada. Ela dá número, e certo (erro −18° ± 18°),
+    porque o comprimento visível prende a direção.
+  - O pior caso é a pluma curta a 30° afastando-se: 125° ± 33° com verdade 68° (1,7σ). É o viés para a perpendicular,
+    descrito em Limitações.
 - **(d) Alcance.** Distância horizontal do topo até a parte mais distante visível (5% dos pixels mais longe na imagem): mediana e faixa de 16–84%. Em metros só com distância; com `distancia_faixa_m`, o relatório traz uma tabela por distância (5 valores log-espaçados), que mostra quanto o azimute depende dela.
 - **Verificação com o vento:** "compatível" se |azimute do vídeo − vento| ≤ 2·√(σ²_vídeo + σ²_vento); inconclusiva com vento calmo (< 0,5 m/s) ou azimute inconclusivo.
 
 **Limitações:**
 - A subida da pluma (β) é suposta. Se ela subir mais que 30° em média na parte distante, a direção sai desviada para "aproximando".
 - A projeção usa um ponto representativo por quadro, não a forma inteira.
-- **Viés para a perpendicular** (teste C): quando a profundidade é inconclusiva, a faixa de β favorece soluções transversais à visada. Plumas oblíquas afastando-se saem puxadas 20–40° para a perpendicular, mas ainda dentro de 2σ. O lado (b) não é afetado.
+- **Viés para a perpendicular** (teste C): plumas oblíquas afastando-se saem puxadas 20–40° para a perpendicular, ainda dentro de 2σ. O lado (b) não é afetado.
+  - **Causa** (investigada em 24/11/2026). Com β fixo, cada β dá um único ψ, e ψ cai quando β sobe. Acima de um β máximo
+    (o raio do ponto distante tangencia o cone de subida) não há solução. A verdade fica perto dessa tangência: é ali que
+    muitos ψ diferentes (os de afastar-se) têm quase o mesmo β. Sortear β uniforme dá à direção um prior ∝ |dβ/dψ|, que
+    quase zera essas direções. Ou seja, o desvio vem do método, mas a faixa de β (0–30°) não muda nada: com 0–15° ou 0–45° sai o mesmo.
+  - **Alternativa com justificativa física** (`prior="direcao"`): direção uniforme (nenhuma direção do vento é preferida a
+    priori, independente da câmera) e β só como restrição física.
+    - Ela só **troca o lado do erro**. Nos 42 casos (máscaras verdadeiras), o erro médio dos que se afastam cai de 17° para
+      10,5°, e o dos que se aproximam sobe de 15° para 38°. Decididos: 35 → 25.
+    - Por isso não foi adotada como padrão. Calibrar a faixa de β no gerador sintético seria circular (o gerador usa
+      Δz ∝ s^(2/3)) e não foi feito.
+    - A subida β não é observável com uma câmera só: é limitação do método.
+  - **O que o relatório faz:** mostra o azimute nas duas hipóteses ("sensibilidade à hipótese sobre a subida"). Se a
+    diferença passa de 1σ, diz que a resposta depende da hipótese, não só dos dados.
+  - **O que reduziria o desvio** é informação sobre a subida, por exemplo uma 2ª câmera ou a altura da pluma medida.
 - **Distância e azimute.** Com topo e base no quadro, a cena inteira escala com D, e o azimute não depende da distância (teste B: 106° de 230 a 1000 m). Só o alcance e a altura implícita escalam.
 - Chão plano entre a câmera e a chaminé: o desnível entra só como incerteza.
 - Câmera sem rolagem: um celular torto de alguns graus gira a imagem e é pouco relevante para o lado, mas não é corrigido.
@@ -152,10 +173,20 @@ No notebook 01 (uma imagem) as variantes simples e elaboradas ficaram entre IoU 
 
 Em cada trecho com a câmera parada, uma **semente** (máscara num quadro analisado) é propagada para trás e para frente pelo SAM 2 com memória temporal (`metodos_seg.process_segments_sam2video`). O SAM 2 do ultralytics só anda para frente; a propagação para trás usa o clipe em ordem reversa. Passo de 3 quadros (10 fps), que divide o passo da análise (6 quadros a 5 fps).
 
-**Fonte da semente**, nesta ordem (`pluma.sementes`); cada tentativa fica no registro com o motivo:
-1. SAM 3 com texto "smoke" no 1º quadro analisado do trecho, se houver os pesos;
-2. detector da config (YOLO) + SAM 2 no 1º quadro analisado do trecho;
-3. cliques salvos (`data/sementes/<vídeo>/f<quadro>.json`), em qualquer quadro analisado do trecho.
+**Fonte da semente**, na ordem padrão `[deteccao, cliques, sam3_texto, opacidade]` (decisão do usuário, 24/11/2026;
+`pluma.sementes`). Cada tentativa fica no registro com o motivo; a semente é tentada no quadro do meio do trecho.
+1. **Detecção:** detector da config (YOLO) + SAM 2.
+2. **Cliques salvos** (`data/sementes/<vídeo>/f<quadro>.json`), em qualquer quadro analisado do trecho.
+3. **SAM 3 de RESERVA** (`pluma.sam3_reserva`), só se as duas anteriores falharem:
+   - roda num processo separado, sob `systemd-run --user --scope` com MemoryMax = RAM disponível − 1 GB e MemorySwapMax = swap livre;
+   - antes, a proteção de memória conta RAM disponível + swap livre contra o pico estimado (2,2 × os pesos ≈ 7,1 GB, com 1 GB de folga);
+   - sem memória, sem pesos ou com o processo morto, pula para a opacidade, com aviso no relatório;
+   - textos "smoke" e "steam" no mesmo quadro: fica a máscara aceita (ligada ao topo e validada como as outras) de maior confiança;
+   - tudo vai para `sam3_reserva.json` e `decisoes.json` ("sam3_reserva");
+   - `YOLO_AUTOINSTALL=false` sempre.
+   Nesta máquina (10 GB de RAM + 4 GB de swap), dentro do pipeline completo o SAM 3 normalmente não cabe, porque o
+   notebook já segura o SAM 2. Em Joinville sem cliques a reserva pulou para a opacidade (3,1 + 3,4 GB livres).
+4. **Opacidade** (fumaça mais escura que o céu).
 
 **Validação das sementes automáticas.** Fica só o componente ligado à chaminé. A semente é rejeitada se cobrir mais de 35% do quadro (céu) ou se não cobrir ao menos 30% de um disco logo acima do topo da chaminé (raio 8 px × zoom). Os dois critérios são independentes. Nas máscaras "céu" do YOLO + SAM 2 em Joinville, a área foi de 38–41% e a cobertura da chaminé de 0% no 1º trecho (a pluma era o buraco). As 5 referências anotadas passam nos dois.
 
@@ -240,7 +271,7 @@ No 1º trecho a média cai pouco entre 1,6 s e 3,2 s (0,77 → 0,76). O que domi
 |---|---|---|
 | `segmentacao.modo` | `video` (padrão) \| `quadro` | propagação do SAM 2 × detector + SAM 2 em cada quadro |
 | `deteccao.detector` | `roboflow` (workflow do usuário) \| `roboflow_modelo` (+ `roboflow_modelo: "chimney-pgkuy/1"`) \| `ultralytics` (+ `pesos_yolo`) \| `sam3_texto` \| `fundo` | detector usado na semente (modo vídeo) ou em cada quadro |
-| `segmentacao.sementes` | lista ordenada de `sam3_texto`, `deteccao`, `opacidade`, `cliques` | de onde vem a semente; a 1ª aceita vence |
+| `segmentacao.sementes` | lista ordenada de `deteccao`, `cliques`, `sam3_texto`, `opacidade` (padrão nesta ordem) | de onde vem a semente; a 1ª aceita vence; `sam3_texto` = reserva com limite de memória e textos `segmentacao.textos_sam3` |
 | `superres.modo` | `auto` \| `sempre` \| `nunca` | SR antes da detecção; `superres.metodo`: `swinir` \| `bicubico` |
 
 ## 4. Medidas aparentes (parte A)

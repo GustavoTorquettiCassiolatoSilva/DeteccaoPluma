@@ -9,7 +9,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). **Estado final da noite: 24/11/
 
 | Exigência | Onde | Status | Fase |
 |---|---|---|---|
-| Detectar a região ocupada pela pluma | workflow YOLO + 2 modelos públicos (`roboflow_modelo`) comparados (F4); SAM 3 inviável (memória) | PARCIAL: bom em Moorburg (0,935), todos falham em Joinville (≤ 0,33) → semente por opacidade (F5) | F4, F5 |
+| Detectar a região ocupada pela pluma | workflow YOLO + 2 modelos públicos (`roboflow_modelo`) comparados (F4); SAM 3 = semente de RESERVA (detecção → cliques → SAM 3 → opacidade; processo separado com limite de memória RAM + swap, textos smoke/steam; 24/11) | PARCIAL: bom em Moorburg (0,935), todos falham em Joinville (≤ 0,33) → semente por opacidade (F5) | F4, F5 |
 | Segmentar a forma e estimar atributos (área, largura, altura, orientação, centroide) | SAM 2 vídeo (`metodos_seg.process_segments_sam2video`), `plume_metrics.apparent_attributes`, notebook 02 parte A | OK | — |
 | Acompanhar posição e forma no tempo | `tracking.consecutive_table`, `plumas` (IDs), `flow.movimento` (E4) | OK | — |
 | Associar a coordenadas, horários e meteorologia | `geometry`, `wind`, `era5`, `observado`, config | OK (Joinville); Moorburg sem data | F1 |
@@ -57,6 +57,7 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). **Estado final da noite: 24/11/
 | SR: original e ampliada vinculadas | `results/superres-*/recortes/` (.png + .json com quadro, região, fator, pesos); `DetectorComSR.ultimo` | OK | F3 |
 | Comparar com e sem SR nas mesmas imagens | `experimentos/f3_superres.py` (original, BR nativa, bicúbico, SwinIR, Real-ESRGAN nos mesmos quadros) | OK | F3 |
 | Avaliar detecção e segmentação em teste independente | Joinville com SwinIR (F4): sem ganho (pluma já grande) | OK | F4 |
+| SR com qualquer detector (inclusive o `fundo` do DEMO) | `BackgroundDiffDetector`: compara na resolução do fundo e amplia a máscara (antes: erro de forma com a SR ligada); conferido ponta a ponta (`results/fundo_sr_teste/`) | OK | 24/11 |
 | Inspecionar bordas/detalhes artificiais | razão de alta frequência, mapas de diferença (`comparacao_sr.png`); Real-ESRGAN rejeitado (1,36); conservação de τ: SwinIR 0,996–1,002 (F5) | OK | F3, F5 |
 
 ## §6 Treinamento do YOLO
@@ -88,7 +89,8 @@ Estado inicial: 23/11/2026, 23:40 (antes da F1). **Estado final da noite: 24/11/
 | Distinguir (i) deslocamento aparente, (ii) vento, (iii) trajetória por modelo | `relatorio.md` (seções 3, 4 e 6 separadas e rotuladas medido/dado/modelo); mapa com 'estimativa de modelo' | OK | F9, F11 |
 | Para onde vai a fumaça: (a) na imagem, (b) em relação à câmera, (c) azimute verdadeiro ± σ e direção cardeal, (d) alcance em m | `direcao.estimar_direcao` (Monte Carlo 3D; metodologia §2d); `relatorio.md` seção 5, linha na faixa do vídeo de saída, seta + leque no mapa | OK | direção 24/11 |
 | "Inconclusivo" só com motivo e o que fazer no próximo vídeo | `direcao` (motivo + sugestão em cada parte); dicas no cabeçalho de `config/meu_video.yaml` | OK | direção 24/11 |
-| Validação com verdade conhecida | teste C: `tests/test_direcao_3d.py` (estimador, 10 cenas 3D) e `experimentos/direcao_teste_c.py` (vídeo → `pluma.rodar`); RELATORIO_NOITE "Validação da direção" | OK | direção 24/11 |
+| Validação com verdade conhecida | teste C: `tests/test_direcao_3d.py` (estimador: 10 cenas 3D + 16 perto da linha de visada, 10°–45°, curtas e longas, com máscara verdadeira e estreita) e `experimentos/direcao_teste_c.py` (vídeo → `pluma.rodar`; `DIRECAO_C_CASOS=visada`); RELATORIO_NOITE "Validação da direção" | OK | direção 24/11 |
+| Incerteza das hipóteses explícita (subida da pluma não observável) | `direcao`: azimute também com a direção uniforme a priori ("sensibilidade à hipótese sobre a subida"); causa do viés para a perpendicular documentada (metodologia §2d) | OK (limitação documentada) | direção 24/11 |
 
 ## §9 ERA5
 

@@ -33,7 +33,8 @@
 #   ESTIMADOS SOZINHOS (deixe null; o relatório diz o que foi decidido e mostra figuras para conferir)
 #     video.trechos (câmera parada) | video.fps_analise | chamine.topo_xy_px (topo_estimado.png) |
 #     chamine.base_xy_px (base_estimada.png, se a base aparecer) | camera.declinacao_graus (WMM) |
-#     superres.modo (auto) | parâmetros em pixels (escalados pela resolução) | sementes (detecção -> cliques -> opacidade)
+#     superres.modo (auto) | parâmetros em pixels (escalados pela resolução) | sementes (detecção -> cliques ->
+#     SAM 3 de reserva, se couber na memória -> opacidade)
 # O que faltar sai em "O que não foi calculado e o que preencher" no relatório (results/execucao-<data>/relatorio.md);
 # o resto roda. Depois: revise as referências PROPOSTAS (folha_revisao.png) e recalcule o IoU com o comando do relatório.
 # ============================================================================================================
