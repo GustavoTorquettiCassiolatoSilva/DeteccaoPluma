@@ -133,7 +133,13 @@ def main(sel):
         aval.update(run_id=rid, execucao=str(pasta.relative_to(root)), segundos=round(time.time() - t))
         linhas.append(aval)
         print(json.dumps(aval, ensure_ascii=False, default=str), flush=True)
-        pd.DataFrame(linhas).to_csv(OUT / f"resumo{'_' + '_'.join(sel) if sel else ''}.csv", index=False)
+        # sempre resumo.csv: com casos selecionados (retomada), acrescenta às linhas que já estão lá (o caso refeito substitui)
+        arq = OUT / "resumo.csv"
+        df = pd.DataFrame(linhas)
+        if sel and arq.exists():
+            antigo = pd.read_csv(arq)
+            df = pd.concat([antigo[~antigo.caso.isin(df.caso)], df], ignore_index=True)
+        df.to_csv(arq, index=False)
     (OUT / "verdade.json").write_text(json.dumps({n: dict(vento_para=c.vento_para, U=c.U, eixo=c.eixo, rumo_chamine=c.rumo_chamine,
                                                           dist=c.dist, altura=c.altura, inclinacao=c.inclinacao, rel=ex["rel"])
                                                   for n, (c, ex) in casos.items()}, indent=1))
