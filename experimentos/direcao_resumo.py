@@ -5,11 +5,11 @@ import sys
 import pandas as pd
 
 from pluma import paths
-from pluma.synthetic import casos_direcao
+from pluma.synthetic import casos_direcao, casos_visada
 
 pasta = paths.project_root() / "results" / (sys.argv[1] if len(sys.argv) > 1 else "direcao_teste_c")
 d = pd.concat([pd.read_csv(p) for p in sorted(pasta.glob("resumo*.csv"))]).drop_duplicates("caso", keep="last")
-ordem = list(casos_direcao())
+ordem = list(casos_direcao()) + list(casos_visada())
 d = d.set_index("caso").loc[[c for c in ordem if c in set(d.caso if "caso" in d else d.index)]].reset_index()
 
 
