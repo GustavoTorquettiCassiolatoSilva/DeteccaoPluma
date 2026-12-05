@@ -75,6 +75,12 @@ atualize a seção "Estado" ao fim de cada etapa.
   (céu do envelope inflado pela chama: 69% do quadro com τ ≥ 0,25) e SAM 3 (sem memória porque havia 2 execuções ao mesmo
   tempo; sozinho: 'smoke' 0,97, 17% do quadro, aceito). Parâmetros em px passam a ser escalados (estavam fixos em 848 px);
   inclinação 1,55° ± 0,3° e altura 40 m pelo SRTM + prédio; topo_m 136 m (topo da chama). Altura implícita 133 m (sem aviso).
+- [x] BUG CRÍTICO corrigido (05/12/2026): no Revap uma célula do notebook 02 passou de 7200 s, o nbconvert abortou sem
+  regravar a cópia e o `pluma.rodar` leu as saídas do DEMO de 23/11 salvas em notebooks/02 ("erros: nenhum", pasta
+  results/pluma-20261123T173714Z). Não era cache nem a config: o notebook recebeu a efetiva (pasta real
+  results/pluma-20261205T173041Z, parada depois das sementes). Agora: a cópia é limpa antes; falha do nbconvert PARA
+  (tempo esgotado/kernel morto, com nbconvert.log); a execução registrada é conferida (config e hash, sha256 do vídeo,
+  pasta nova); `--tempo-max-celula` (padrão 7200 s). Regressão: tests/test_rodar_execucao.py (DEMO e depois campo).
 
 **Noite 23→24/11/2026: execução autônoma de `docs/tarefa_noturna.md` (aprovada pelo usuário).** Andamento fase a fase em
 `docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert). F6 feita (01:15): pipeline = SAM 2 vídeo + semente (detecção → cliques → opacidade), SR auto. F7 feita (01:20): direção com "inconclusivo", ressecção, azimute por projeção, precipitação. F8 feita (01:45): treino local do YOLO registrado (não adotado). F9 feita (02:05): `python -m pluma.rodar` + notebook 00. F10 e F11 (extras) feitas. F12 feita (02:15): relatório final, README, requisitos com status. **Noite concluída; nenhum push.**

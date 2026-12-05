@@ -25,7 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -282,15 +282,76 @@ def preparar(caminho, saida=None, detector=True, conferencia=None, interativo="a
     return efetiva, pasta, dec
 
 
+class ExecucaoInvalida(SystemExit):
+    """O notebook 02 não rodou (ou não rodou com a config/vídeo desta execução): o comando PARA com a explicação."""
+
+
+def _limpar_saidas(nb_json):
+    """Tira saídas, contadores e metadados de execução de uma cópia do notebook: nada de uma execução antiga (ex.: o DEMO
+    salvo em notebooks/02 em 23/11/2026) pode ser lido como se fosse desta."""
+    for c in nb_json.get("cells", []):
+        if c.get("cell_type") == "code":
+            c["outputs"], c["execution_count"] = [], None
+            c.get("metadata", {}).pop("execution", None)
+    return nb_json
+
+
+def _hora_do_run_id(run_id):
+    m = re.search(r"(\d{8}T\d{6})Z", run_id or "")
+    return datetime.strptime(m.group(1), "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc) if m else None
+
+
+def conferir_execucao(efetiva, run_id, inicio_utc, root=None):
+    """Problemas (lista de textos) se a execução `run_id` NÃO é a desta config efetiva: config (caminho e hash), vídeo
+    (sha256) e pasta de saída nova (criada depois de `inicio_utc`). Lista vazia = conferida."""
+    from .registry import file_sha256
+
+    root = Path(root) if root else paths.project_root()
+    probs = []
+    reg = _registro(run_id)
+    if not reg:
+        return [f"execução {run_id} não está em results/registro.jsonl"]
+    cfg_ef = cfgmod.carregar(efetiva, root)
+    origem = reg.get("config") or {}
+    if Path(str(origem.get("arquivo", ""))).resolve() != Path(efetiva).resolve():
+        probs.append(f"o notebook usou a config {origem.get('arquivo')}, não a efetiva {Path(efetiva).resolve()}")
+    if origem.get("sha256_12") != cfg_ef["_origem"]["sha256_12"]:
+        probs.append(f"hash da config no notebook ({origem.get('sha256_12')}) ≠ hash da config efetiva ({cfg_ef['_origem']['sha256_12']})")
+    if cfg_ef["modo"] != "demo":
+        sha = file_sha256(root / cfg_ef["video"]["arquivo"] if not Path(cfg_ef["video"]["arquivo"]).is_absolute() else Path(cfg_ef["video"]["arquivo"]))
+        if (reg.get("video") or {}).get("sha256") != sha:
+            probs.append(f"o notebook analisou outro vídeo ({(reg.get('video') or {}).get('arquivo')}, sha256 diferente de {cfg_ef['video']['arquivo']})")
+    t = _hora_do_run_id(run_id)
+    if t is None or t < inicio_utc.replace(microsecond=0) - timedelta(seconds=1):
+        probs.append(f"a pasta de saída results/{run_id} é ANTERIOR a esta execução (início {inicio_utc:%Y-%m-%d %H:%M:%S} UTC)")
+    elif not (root / "results" / run_id).is_dir():
+        probs.append(f"a pasta de saída results/{run_id} não existe")
+    return probs
+
+
 def executar_notebook(efetiva, pasta, timeout_s=7200):
-    """Roda o notebook 02 com a config efetiva (nbconvert, sem servidor). Devolve (notebook executado, run_id, erros)."""
+    """Roda o notebook 02 com a config efetiva (nbconvert, sem servidor). Devolve (notebook executado, run_id, erros).
+
+    Para com ExecucaoInvalida (nunca "erros: nenhum") se o nbconvert falhar (ex.: célula além de `timeout_s`, kernel
+    morto) ou se a execução registrada não for desta config efetiva / deste vídeo / nova. A saída do nbconvert fica em
+    <pasta>/nbconvert.log."""
     root = paths.project_root()
     nb = Path(pasta) / "02_pipeline_executado.ipynb"
-    shutil.copy(root / "notebooks" / "02_pipeline_video_pluma.ipynb", nb)
+    nb.write_text(json.dumps(_limpar_saidas(json.loads((root / "notebooks" / "02_pipeline_video_pluma.ipynb").read_text())),
+                             indent=1, ensure_ascii=False))
     env = dict(os.environ, PLUMA_CONFIG=str(Path(efetiva).resolve()), YOLO_AUTOINSTALL="false")   # absoluto: o notebook roda em notebooks/
     cmd = [sys.executable, "-m", "jupyter", "nbconvert", "--to", "notebook", "--execute", "--inplace", "--allow-errors",
            f"--ExecutePreprocessor.timeout={timeout_s}", str(nb)]
-    subprocess.run(cmd, env=env, cwd=root, capture_output=True, text=True)
+    inicio = datetime.now(timezone.utc)
+    r = subprocess.run(cmd, env=env, cwd=root, capture_output=True, text=True)
+    log = Path(pasta) / "nbconvert.log"
+    log.write_text(f"$ {' '.join(cmd)}\ncódigo de saída: {r.returncode}\n\n--- stdout\n{r.stdout}\n--- stderr\n{r.stderr}")
+    if r.returncode != 0:
+        cauda = "\n".join(ln for ln in r.stderr.strip().splitlines()[-12:])
+        motivo = ("uma célula passou do limite de " + f"{timeout_s} s" if "CellTimeoutError" in r.stderr or "timed out" in r.stderr
+                  else "o kernel morreu (memória?)" if "DeadKernelError" in r.stderr or "Kernel died" in r.stderr else "erro do nbconvert")
+        raise ExecucaoInvalida(f"o notebook 02 NÃO terminou ({motivo}; código {r.returncode}). Nada desta execução foi "
+                               f"registrado. Detalhes: {log}\n{cauda}")
     d = json.loads(nb.read_text())
     run_id, erros = None, []
     for i, c in enumerate(d["cells"]):
@@ -301,6 +362,13 @@ def executar_notebook(efetiva, pasta, timeout_s=7200):
             m = re.search(r"Registrado: (pluma-\w+)", t)
             if m:
                 run_id = m.group(1)
+    if run_id is None and not erros:
+        raise ExecucaoInvalida(f"o notebook 02 terminou sem registrar a execução e sem erro nas células: algo está errado. Veja {nb} e {log}")
+    if run_id is not None:
+        probs = conferir_execucao(efetiva, run_id, inicio, root)
+        if probs:
+            raise ExecucaoInvalida("a execução do notebook 02 NÃO corresponde a esta config (resultado descartado):\n - "
+                                   + "\n - ".join(probs) + f"\nVeja {nb} e {log}")
     return nb, run_id, erros
 
 
@@ -620,7 +688,7 @@ def incorporar_sam3(pasta, dec):
     return dec
 
 
-def executar(caminho, saida=None, referencias=True, interativo="auto"):
+def executar(caminho, saida=None, referencias=True, interativo="auto", tempo_max_celula_s=7200):
     from . import conferir
 
     conf = conferir.entradas(caminho)          # TUDO conferido antes de rodar: uma mensagem só
@@ -633,7 +701,12 @@ def executar(caminho, saida=None, referencias=True, interativo="auto"):
     print("config efetiva:", efetiva, flush=True)
     for x in dec["decisoes"]:
         print(" -", x, flush=True)
-    nb, run_id, erros = executar_notebook(efetiva, pasta)
+    try:
+        nb, run_id, erros = executar_notebook(efetiva, pasta, tempo_max_celula_s)
+    except ExecucaoInvalida as e:     # registra a falha antes de parar (sem relatório de um resultado que não existe)
+        dec["erro_execucao"] = str(e.code)
+        (Path(pasta) / "decisoes.json").write_text(json.dumps(dec, indent=1, ensure_ascii=False, default=_py))
+        raise
     print("execução:", run_id, "| erros:", erros or "nenhum", flush=True)
     dec = incorporar_sam3(pasta, dec)
     refs = propor_referencias(efetiva, run_id, pasta) if referencias and run_id else None
@@ -653,8 +726,10 @@ def main(argv=None):
     ap.add_argument("--saida", help="pasta de saída (padrão: results/execucao-<data>)")
     ap.add_argument("--sem-referencias", action="store_true", help="não gerar referências propostas")
     ap.add_argument("--sem-janela", action="store_true", help="não abrir a janela para marcar o topo da chaminé (para, como antes)")
+    ap.add_argument("--tempo-max-celula", type=int, default=7200, help="limite (s) de cada célula do notebook 02 (padrão 7200)")
     a = ap.parse_args(argv)
-    r = executar(a.config, a.saida, referencias=not a.sem_referencias, interativo=not a.sem_janela and "auto")
+    r = executar(a.config, a.saida, referencias=not a.sem_referencias, interativo=not a.sem_janela and "auto",
+                 tempo_max_celula_s=a.tempo_max_celula)
     return 1 if r["run_id"] is None else 0
 
 
