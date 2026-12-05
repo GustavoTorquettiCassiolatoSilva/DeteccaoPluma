@@ -1,0 +1,176 @@
+# Revap (São José dos Campos), flare #1, 19/07/2021 15:08-15:45 — gerado a partir de meu_video.yaml (só campos de dados preenchidos).
+# Marcos para conferir o rumo (ressecção): Flare #2 apagada -23.19806,-45.83629 (haste listrada à esquerda); unidade de coque (UCR) -23.19456,-45.83015.
+# ============================================================================================================
+# CONFIG DO SEU VÍDEO. Preencha e rode UM comando (da raiz do projeto):
+#     .venv/bin/python -m pluma.rodar config/meu_video.yaml        (ou o notebook notebooks/00_projeto_completo.ipynb)
+# Antes de rodar, o comando CONFERE todas as entradas e mostra numa mensagem só o que falta ou está inconsistente
+# (formatos, lat/lon trocadas, rumo magnético × verdadeiro, fuso, vídeo ilegível, metadados × vídeo real).
+#
+# 4 DICAS DE GRAVAÇÃO (reduzem o "inconclusivo" na direção da fumaça):
+#   1. Câmera PARADA: tripé ou apoiada (muro, carro). Câmera na mão só vale nos trechos parados.
+#   2. Filme de LADO em relação ao vento: a fumaça atravessando a imagem. Fumaça vindo na sua direção ou indo
+#      embora na linha de visada não dá para separar de "subindo" com uma câmera só.
+#   3. BASE e TOPO da chaminé visíveis no quadro: a base dá a inclinação da câmera e a altura da chaminé.
+#   4. Vídeo de pelo menos 30 s (o vento varia; mais quadros = margem de erro menor).
+#
+# CAMPOS, DO MAIS AO MENOS IMPORTANTE, E O QUE CADA UM PERMITE CALCULAR
+#   OBRIGATÓRIO
+#     video.arquivo ................ tudo (detecção, máscara, vídeo de saída, CSVs, movimento na imagem, direção (a)/(b))
+#   RECOMENDADOS
+#     camera.azimute_graus (+ azimute_referencia: magnetico | verdadeiro)
+#                                    azimute da fumaça em graus e direção cardeal (c), seta no mapa (d). Bússola =
+#                                    magnético: a declinação sai sozinha do WMM com camera.lat/lon. Sem bússola: use
+#                                    "rumo_chamine" (precisa de camera.lat/lon e chamine.lat/lon).
+#     camera.lat, camera.lon ........ mapa; vento ERA5; declinação magnética
+#     metadados.data_hora_local + fuso   vento ERA5, horas vizinhas, chuva, estações e VERIFICAÇÃO da direção com o vento
+#     chamine.lat, chamine.lon ...... distância câmera-chaminé: escala em metros, alcance da fumaça em m (d), chaminé
+#                                    no mapa, K (com vento). Sem posição medida: chamine.distancia_faixa_m [mín, máx]
+#                                    (resultado por distância) ou chamine.distancia_camera_m
+#     camera.focal_equiv_mm ou hfov_graus   campo de visão (sem ele: suposto 65° ± 15°, incerteza maior)
+#   ÚTEIS (melhoram a margem de erro)
+#     chamine.topo_m ................ altura do topo: inclinação da câmera e vento na altura certa
+#     camera.inclinacao_graus ....... inclinação do celular (app de nível), se não houver base nem topo_m
+#     camera.incerteza_posicao_m, sigma_azimute_graus   incertezas que entram na margem de erro
+#     chamine.altura_m + altura_px .. escala pela altura da chaminé (preferida, se souber)
+#   ESTIMADOS SOZINHOS (deixe null; o relatório diz o que foi decidido e mostra figuras para conferir)
+#     video.trechos (câmera parada) | video.fps_analise | chamine.topo_xy_px (topo_estimado.png) |
+#     chamine.base_xy_px (base_estimada.png, se a base aparecer) | camera.declinacao_graus (WMM) |
+#     superres.modo (auto) | parâmetros em pixels (escalados pela resolução) | sementes (detecção -> cliques ->
+#     SAM 3 de reserva, se couber na memória -> opacidade)
+# O que faltar sai em "O que não foi calculado e o que preencher" no relatório (results/execucao-<data>/relatorio.md);
+# o resto roda. Depois: revise as referências PROPOSTAS (folha_revisao.png) e recalcule o IoU com o comando do relatório.
+# ============================================================================================================
+# null = não medido. Caminhos relativos partem da raiz do projeto (pluma-chamine/).
+# Chaves de API NÃO vão aqui: ROBOFLOW_API_KEY no arquivo .env; chave do CDS em config/chaves.py.
+modo: video                     # video | demo
+
+video:
+  arquivo: data/revap_flare_2021-07-19.mp4
+  fps_analise: null             # null = automático (~60 quadros nos trechos); ou 1-5 fps
+  trechos: null                 # null = automático (trechos de câmera parada medidos); ou [{t0_s: 0, t1_s: 4}, ...]
+
+metadados:                      # §3 do guia: origem e condições documentadas
+  fonte: "YouTube, Diego Rhamon: Emissão de fumaça preta por flare da refinaria Henrique Lage (Revap) - S J dos Campos - 19 jul 2021 (https://www.youtube.com/watch?v=86pHcrmJo7w); trecho de 12,5 s recortado no clideo.com; uso acadêmico, citar o autor"
+  local: "Revap, São José dos Campos-SP; flare #1 aceso (fumaça preta); filmado da zona sul (Jardim Satélite/Vale Sul), posição ESTIMADA (docs: Geolocalização_da_gravação_do_flare_da_Revap_19_07_2021.docx)"
+  camera: "Panasonic HDC-SD5 ou Nikon D800 (descrição do vídeo); zoom forte"
+  resolucao_fps: "1920x1080, 59,94 fps (cópia recodificada)"
+  condicoes_de_captura: "câmera fixa, zoom forte, céu enevoado/cinza, fumaça preta; textos fixos na imagem: '© Diego Rhamon', 'clideo.com' e '1º evento (15:08-15:45)'"
+  data_hora_local: "2021-07-19 15:08:00"
+  fuso: America/Sao_Paulo
+  incerteza_horario_s: 2220            # trecho dentro do 1º evento, 15:08-15:45 (texto na imagem)
+
+camera:
+  lat: -23.222                    # ESTIMADA: linha do rumo 248° a partir da tocha, 5-8 km; melhor palpite
+  lon: -45.894
+  incerteza_posicao_m: 1500         # ±1,5 km ao longo da visada, ±0,5 km para os lados
+  azimute_graus: 68             # rumo até a tocha acesa (66-71° pelas razões de distância entre tochas e unidade de coque)
+  azimute_referencia: verdadeiro  # medido em mapa, não em bússola
+  declinacao_graus: null        # null = WMM automático (com camera.lat/lon); leste positivo; Sudeste ≈ -21
+  hfov_graus: 7.5               # estimado: as duas tochas (221 m na perpendicular) ficam a ~497 px; 0,445 m/px na tocha
+  focal_equiv_mm: null          # ...ou a focal equivalente 35 mm (celular: lente principal ~24-26 mm)
+  sigma_azimute_graus: 4
+  sigma_declinacao_graus: 1
+  # inclinação e altura CALCULADAS (05/12/2026): terreno SRTM 30 m (OpenTopoData) na câmera = 599 m (573–616 m ao longo da
+  # visada, 5–8 km) + prédio 30 ± 20 m = 629 m; fonte (topo da chama) = 589 + 136 m; topo em y = 728 px; D = 6558 m;
+  # curvatura da Terra com refração. Monte Carlo: 1,58° ± 0,27° (IC95 1,12–2,18°); altura 36 ± 22 m.
+  # results/revap_sementes_diag/opentopodata_srtm30m.json
+  inclinacao_graus: 1.55        # inclinação do eixo (+ = para cima); null = pela base, por topo_m ou 0° ± 5° (hipótese)
+  sigma_inclinacao_graus: 0.3
+  altura_solo_m: 40             # câmera acima do chão na base da tocha (629 − 589 m; ± 22 m, o código usa ± 1 m)
+
+chamine:
+  lat: -23.19953                 # REVAP Flare #1 (Google Maps, satélite)
+  lon: -45.83467
+  incerteza_posicao_m: 30
+  topo_xy_px: null              # [x, y] do topo no 1º quadro analisado (null = estimado; conferir topo_estimado.png)
+  base_xy_px: null              # [x, y] do pé da chaminé no MESMO quadro (null = estimado se visível; base_estimada.png)
+  distancia_faixa_m: null       # [mín, máx] (m) se a posição da chaminé não foi medida: resultado por distância
+  altura_m: null                # escala por referência (preferida): altura real...
+  altura_px: null               # ...e altura na imagem
+  distancia_camera_m: null      # escala alternativa, junto com camera.hfov_graus
+  topo_m: 136                   # altura da FONTE (topo da chama, onde a fumaça sai) acima da base (589 m); a tocha tem 100 m (IPT); base escondida
+  diametro_m: null
+  velocidade_saida_m_s: null
+  temperatura_saida_C: null
+
+# VÁRIAS plumas: em vez da seção `chamine`, liste as chaminés (a 1ª é a principal: escala, vento e K).
+# chamines:
+#   - {id: A, topo_xy_px: [282, 450], lat: null, lon: null, incerteza_posicao_m: null}
+#   - {id: B, topo_xy_px: [400, 430]}
+
+pluma:
+  azimute_observado_graus: null # para onde a pluma vai, medido por você (opcional; mesma referência da câmera)
+
+direcao:                        # direção da fumaça em 3D (ver docs/metodologia.md)
+  subida_min_graus: 0           # a pluma sobe entre estes ângulos acima da horizontal (subir × vir na direção da
+  subida_max_graus: 30          # câmera não se separam: a faixa vira incerteza)
+
+vento:
+  fonte: era5
+  era5_arquivo: null            # netCDF já baixado (ex.: data/era5.nc)
+  u_m_s: null                   # manual: u (leste) e v (norte), "para onde vai"
+  v_m_s: null
+  altura_ref_m: 10
+  incerteza_rel: 0.30
+  inmet_estacao: null           # código da estação automática do INMET mais próxima, para comparar com o ERA5 (ex.: A851)
+  metar_estacao: SBSJ           # aeroporto de São José dos Campos
+
+ambiente:
+  temperatura_C: null
+  orvalho_C: null
+
+deteccao:
+  detector: roboflow            # roboflow (workflow YOLO do projeto; chave em .env) | ultralytics | fundo
+  pesos_yolo: null              # .pt, se detector = ultralytics
+  conf_min: 0.25
+
+segmentacao:
+  segmentador: sam2             # sam2 | nenhum
+  pesos_sam: sam2.1_b.pt
+  prompt: interior              # interior | centro | caixa (semente por detecção e modo quadro)
+  pos_processamento: largest    # none | largest | full
+  modo: video                   # video (padrão: semente + propagação do SAM 2) | quadro
+  passo_video: 3                # 1 a cada N quadros no SAM 2 vídeo (deve dividir o passo da análise)
+  sementes: [deteccao, cliques, sam3_texto, opacidade]   # ordem das fontes da semente (SAM 3 = reserva: só se as anteriores falharem e houver memória)
+  sementes_dir: null            # cliques de semente; null = data/sementes/<nome do vídeo>
+  semente_area_max: 0.35        # VÍDEO DE PERTO: a pluma pode passar de 35% do quadro -> aumentar
+  semente_cobertura_min: 0.3    # fração mínima coberta logo acima da chaminé (0 desliga)
+  # semente_raio_px: OMITIDO = escalado pela resolução por pluma.rodar: 8 px × (largura/848): 18 px neste vídeo de 1920 px (com 8 fixo não escalava)
+  semente_quadro: meio          # meio (padrão) | inicio: onde tentar as sementes automáticas
+
+plumas:                         # identidade de várias plumas (ver docs/metodologia.md)
+  # raio_assoc_px: OMITIDO = escalado pela resolução por pluma.rodar: 20 px × (largura/848) = 45 px; máscara a até isso (px × zoom) do topo pertence à chaminé
+  area_min_frac: 0.002          # plumas sem chaminé menores que isso = ruído
+  iou_min: 0.1                  # rastreio das plumas sem chaminé
+  # dist_max_px: OMITIDO = escalado pela resolução por pluma.rodar: 80 × 2,26 px
+  max_gap_s: 2.0
+  # dist_fragmento_px: OMITIDO = escalado pela resolução por pluma.rodar: 15 × 2,26 px; pedaço solto perto de uma pluma = fragmento dela (fora da máscara)
+  min_obs: 3                    # pluma sem chaminé vista em menos quadros = transitória
+
+fluxo:                          # movimento aparente (fluxo óptico) por trecho de câmera parada
+  par: analise                  # analise (quadros analisados consecutivos; ligeiramente melhor no DEMO) | curto (~0,1 s)
+  dt_curto_s: 0.1
+  # passa_alta_px: OMITIDO = escalado pela resolução por pluma.rodar: 12 × 2,26 px; tira o contorno parado e deixa a textura (sem isso o fluxo sai ~0)
+  grad_pct: 50
+  dif_pct: 50
+  fb_max_px: 1.0                # teste ida e volta
+  # faixa_altura_px: OMITIDO = escalado pela resolução por pluma.rodar: 40 × 2,26 px; subida por faixa de altura acima da chaminé
+  lk: true                      # 2º estimador (Lucas-Kanade)
+
+saida:                          # vídeo de saída (MP4 H.264 + GIF reduzido para o notebook) e revisão de qualidade
+  video: true
+  gif_largura: 320              # largura do GIF exibido no notebook (px)
+  gif_max_quadros: 150          # acima disso o GIF usa 1 a cada k quadros analisados
+  max_mb_notebook: 20           # GIF maior que isso não é embutido no notebook
+  frac_caixa_min: 0.3           # caixa do detector vale para a pluma com >= 30% da máscara dentro dela
+  revisao_n: 8                  # quadros na grade de revisão
+  revisao_iou_anterior_min: 0.5
+  revisao_salto_area_pct: 30
+  revisao_iou_ref_min: 0.6
+
+analise:
+  incerteza_rel_escala: 0.05
+  x_min_m: 0
+  bin_px: 8
+  referencia_dir: data/referencia
+  semente: 0

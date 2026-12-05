@@ -60,10 +60,21 @@ atualize a seção "Estado" ao fim de cada etapa.
   - [x] `fundo` + SR corrigido;
   - [x] SAM 3 = semente de reserva ([deteccao, cliques, sam3_texto, opacidade]; processo separado com limite RAM + swap;
     texto smoke/steam automático; YOLO_AUTOINSTALL=false);
-  - [x] 16 casos perto da linha de visada no teste C (pytest e ponta a ponta): nenhuma resposta confiante e errada;
+  - [x] 16 casos perto da linha de visada no teste C: pytest sem resposta confiante e errada; ponta a ponta só 5 de 16
+    (a rodada morreu; os 11 restantes aguardam o comando systemd-run do usuário, junto com o alerta "baixa confiança");
   - [x] desvio dos oblíquos: causa = prior implícito na direção; a alternativa física só troca o lado do erro -> padrão
     mantido, sensibilidade no relatório, limitação documentada;
   - [x] RELATORIO_NOITE e requisitos_guia atualizados.
+- [x] Topo da chaminé MARCADO PELO USUÁRIO (05/12/2026; `pluma.topo_interativo`): se a estimativa falha ou sai INCERTA,
+  `pluma.rodar` abre uma janela (PyQt6/QtAgg; zoom pela roda ou pela lupa; candidatos automáticos em azul; Enter, confirma,
+  Enter) e grava `data/sementes/<vídeo>/topo.json`; as próximas execuções usam o arquivo e não perguntam. Notebook 00:
+  widget ipympl. Sem tela, `--sem-janela` ou cancelado: para como antes, com o motivo. Revap: 2ª execução com topo.json
+  não pergunta; o clique na janela real ainda precisa ser feito pelo usuário.
+  topo.json gravado por teste leva o rótulo SIMULADO (`salvar(..., simulado=True)`), que vai para a decisão e um aviso.
+- [x] Revap (05/12/2026), corrigido só pela config: sementes recusadas = detecção (Roboflow nada em 9 de 10 quadros), opacidade
+  (céu do envelope inflado pela chama: 69% do quadro com τ ≥ 0,25) e SAM 3 (sem memória porque havia 2 execuções ao mesmo
+  tempo; sozinho: 'smoke' 0,97, 17% do quadro, aceito). Parâmetros em px passam a ser escalados (estavam fixos em 848 px);
+  inclinação 1,55° ± 0,3° e altura 40 m pelo SRTM + prédio; topo_m 136 m (topo da chama). Altura implícita 133 m (sem aviso).
 
 **Noite 23→24/11/2026: execução autônoma de `docs/tarefa_noturna.md` (aprovada pelo usuário).** Andamento fase a fase em
 `docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert). F6 feita (01:15): pipeline = SAM 2 vídeo + semente (detecção → cliques → opacidade), SR auto. F7 feita (01:20): direção com "inconclusivo", ressecção, azimute por projeção, precipitação. F8 feita (01:45): treino local do YOLO registrado (não adotado). F9 feita (02:05): `python -m pluma.rodar` + notebook 00. F10 e F11 (extras) feitas. F12 feita (02:15): relatório final, README, requisitos com status. **Noite concluída; nenhum push.**

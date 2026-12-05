@@ -5,7 +5,8 @@
 Etapas:
 1. Diagnóstico de entrada e config EFETIVA (o arquivo do usuário não é alterado): trechos de câmera parada medidos
    (se faltarem), fps de análise, parâmetros em pixels escalados pela resolução (referência: 848 px, Joinville),
-   topo da chaminé ESTIMADO se faltar (`fonte_auto`, figura para conferir), decisão da super-resolução (`auto` ->
+   topo da chaminé ESTIMADO se faltar (`fonte_auto`, figura para conferir; se falhar ou sair INCERTO, MARCADO PELO
+   USUÁRIO numa janela e guardado em data/sementes/<vídeo>/topo.json, `topo_interativo`), decisão da super-resolução (`auto` ->
    `sempre`/`nunca`). Cada decisão vai para `decisoes.json`.
 2. Pipeline escolhido (notebook 02, executado com nbconvert, sem servidor): SAM 2 em vídeo + semente (detecção ->
    cliques -> opacidade), atributos §7, temporal §8, movimento, vento/ERA5 (se houver data/hora), direção, K (se o
@@ -30,7 +31,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from . import config as cfgmod, direcao as dr, paths
+from . import config as cfgmod, direcao as dr, paths, topo_interativo as ti
 
 REF_PX = 848     # maior lado do vídeo em que os parâmetros em pixels foram ajustados (Joinville, 480x848)
 CHAVES_PX = [("segmentacao", "semente_raio_px"), ("plumas", "raio_assoc_px"), ("plumas", "dist_max_px"),
@@ -57,9 +58,11 @@ def _py(v):
     return v
 
 
-def preparar(caminho, saida=None, detector=True, conferencia=None):
+def preparar(caminho, saida=None, detector=True, conferencia=None, interativo="auto"):
     """Lê a config do usuário, mede/estima o que falta e grava a config efetiva. Devolve (efetiva, pasta, decisoes).
-    `conferencia`: resultado de pluma.conferir.entradas (avisos vão para decisoes.json e o relatório)."""
+    `conferencia`: resultado de pluma.conferir.entradas (avisos vão para decisoes.json e o relatório).
+    `interativo`: o que fazer se o topo da chaminé não sair (falha ou INCERTO) — "auto" abre a janela para marcar se houver
+    tela; "notebook" levanta topo_interativo.TopoAusente (o notebook 00 abre o widget); False não pergunta (como antes)."""
     from . import camera, video as vid
 
     root = paths.project_root()
@@ -111,6 +114,26 @@ def preparar(caminho, saida=None, detector=True, conferencia=None):
                 dec["decisoes"].append(f"{sec}.{k} = {v:.1f} px (padrão × {f:.2f}, escala da resolução)")
         # 4. topo da chaminé
         topo_cfg = (raw.get("chamine") or {}).get("topo_xy_px") if not raw.get("chamines") else "lista"
+        q_topo = int(round(trechos[0]["t0_s"] * fps))          # 1º quadro do 1º trecho (onde o topo é marcado)
+        if topo_cfg is None:
+            # 4a. topo já MARCADO PELO USUÁRIO numa execução anterior (data/sementes/<vídeo>/topo.json): não pergunta de novo
+            from .registry import file_sha256
+
+            sha_v = file_sha256(Path(video))
+            salvo, motivo_s = ti.ler(root, video, W, H, q_topo, sha_v)
+            if salvo is not None:
+                topo_cfg = salvo["topo_xy_px"]
+                _set(raw, "chamine", "topo_xy_px", [round(v, 1) for v in topo_cfg])
+                rotulo = "MARCADO PELO USUÁRIO" if salvo["origem"] == ti.ORIGEM else salvo["origem"]   # rótulo do arquivo
+                dec["topo"] = dict(origem=salvo["origem"], xy=raw["chamine"]["topo_xy_px"], marcado_em=salvo.get("marcado_em"), arquivo=salvo["arquivo"])
+                if salvo["origem"] != ti.ORIGEM:
+                    dec["avisos"].append(f"topo da chaminé {rotulo} ({os.path.relpath(salvo['arquivo'], root)}): apague o arquivo e marque o topo")
+                dec["decisoes"].append(f"topo da chaminé {rotulo} em {raw['chamine']['topo_xy_px']} (gravado em "
+                                       f"{salvo.get('marcado_em')}; {os.path.relpath(salvo['arquivo'], root)}; apague o arquivo para marcar de novo)")
+                ti.figura(vid.read_frame(video, q_topo), topo_cfg, salvo.get("candidatos_automaticos"), pasta / "topo_marcado.png",
+                          salvo.get("marcado_em") or "", salvo["origem"])
+            elif motivo_s != "não há topo marcado":
+                dec["avisos"].append(motivo_s)
         if topo_cfg is None:
             from . import fonte_auto as fa_
             from . import segmentation as seg
@@ -139,13 +162,49 @@ def preparar(caminho, saida=None, detector=True, conferencia=None):
                                          f"{tuple(round(v) for v in xy2)} pelo movimento, {dist:.0f} px). Preencha chamine.topo_xy_px "
                                          "(x, y do topo no 1º quadro) na config e rode de novo.")
             fa_.figura(fr[0], xy, info, pasta / "topo_estimado.png")
-            if xy is None:
-                raise SystemExit(f"não foi possível estimar o topo da chaminé: {info.get('motivo')}. Veja {pasta / 'topo_estimado.png'} "
-                                 "e preencha chamine.topo_xy_px (x, y no 1º quadro do 1º trecho) na config.")
+            # 4b'. estimativa falhou ou INCERTA: o usuário marca o topo (janela, ou widget no notebook 00); sem tela ou
+            # cancelado, o comportamento de antes (para com a mensagem, ou segue com o aviso INCERTO)
+            marcado = None
+            if xy is None or info.get("incerto"):
+                cands = [c for c in (xy, xy2) if c is not None]
+                motivo_m = (f"estimativa automática falhou: {info.get('motivo')}" if xy is None else
+                            f"estimativa automática INCERTA (forma × movimento a {info['conferencia_fluxo']['distancia_px']:.0f} px)")
+                mensagem = (f"não foi possível estimar o topo da chaminé: {info.get('motivo')}. Veja {pasta / 'topo_estimado.png'} "
+                            "e preencha chamine.topo_xy_px (x, y no 1º quadro do 1º trecho) na config.")
+
+                def _gravar(p, _c=cands, _m=motivo_m):
+                    return ti.salvar(root, video, p, W, H, q_topo, fps, sha_v, _c, _m)
+
+                if interativo == "notebook":
+                    raise ti.TopoAusente(mensagem if xy is None else "topo da chaminé INCERTO: marque-o no widget",
+                                         fr[0], cands, _gravar, motivo_m)
+                backend, sem_tela = ti.tem_tela() if interativo else (None, "janela desligada (--sem-janela)")
+                if backend:
+                    print(f"topo da chaminé: {motivo_m}. Abrindo a janela para marcar (backend {backend})...", flush=True)
+                    marcado = ti.marcar_janela(fr[0], cands, Path(video).name, backend)
+                    if marcado is None:
+                        dec["avisos"].append("marcação do topo CANCELADA pelo usuário")
+                else:
+                    dec["avisos"].append(f"topo não marcado à mão: {sem_tela}")
+                if marcado is not None:
+                    arq = _gravar(marcado)
+                    salvo = json.loads(arq.read_text())
+                    xy = marcado
+                    dec["avisos"] = [a for a in dec["avisos"] if not a.startswith("topo da chaminé INCERTO")]
+                    dec["topo"] = dict(origem=ti.ORIGEM, xy=salvo["topo_xy_px"], marcado_em=salvo["marcado_em"], arquivo=str(arq),
+                                       automatico=info.get("motivo") or info.get("metodo"), candidatos_automaticos=salvo["candidatos_automaticos"])
+                    ti.figura(fr[0], xy, cands, pasta / "topo_marcado.png", salvo["marcado_em"])
+                elif xy is None:
+                    nao = "marcação cancelada" if backend else f"janela não aberta: {sem_tela}"
+                    raise ti.TopoAusente(f"{mensagem} ({nao})", fr[0], cands, _gravar, motivo_m)
             raw.setdefault("chamine", {})
             raw["chamine"]["topo_xy_px"] = [round(float(xy[0]), 1), round(float(xy[1]), 1)]
-            dec["decisoes"].append(f"topo da chaminé ESTIMADO em {raw['chamine']['topo_xy_px']} ({info.get('metodo')}; fontes {info.get('fontes')}): "
-                                   f"CONFERIR em topo_estimado.png")
+            if marcado is not None:
+                dec["decisoes"].append(f"topo da chaminé MARCADO PELO USUÁRIO em {raw['chamine']['topo_xy_px']} ({motivo_m}; gravado em "
+                                       f"{os.path.relpath(dec['topo']['arquivo'], root)}, as próximas execuções usam este ponto)")
+            else:
+                dec["decisoes"].append(f"topo da chaminé ESTIMADO em {raw['chamine']['topo_xy_px']} ({info.get('metodo')}; fontes {info.get('fontes')}): "
+                                       f"CONFERIR em topo_estimado.png")
         # 4b. base da chaminé (pé): pela linha do chão sob o topo, se visível (votação nos 6 quadros do 1º trecho)
         topo_ef = (raw.get("chamine") or {}).get("topo_xy_px") if not raw.get("chamines") else None
         if topo_ef is not None and (raw.get("chamine") or {}).get("base_xy_px") is None:
@@ -327,6 +386,7 @@ def _arquivos_principais(pasta, out):
              ("Vídeo de saída reduzido (GIF)", out / "saida_sobreposicao.gif" if out else None),
              ("Mapa (HTML; abrir no navegador)", Path(pasta) / "mapa.html"),
              ("Topo da chaminé estimado (conferir)", Path(pasta) / "topo_estimado.png"),
+             ("Topo da chaminé marcado pelo usuário", Path(pasta) / "topo_marcado.png"),
              ("Base da chaminé estimada (conferir)", Path(pasta) / "base_estimada.png"),
              ("CSV: detecções/máscaras por quadro", out / "deteccoes.csv" if out else None),
              ("CSV: atributos aparentes (área, largura, altura, centroide, orientação, IoU entre quadros)", out / "atributos_aparentes.csv" if out else None),
@@ -504,7 +564,7 @@ def relatorio(efetiva, pasta, dec, run_id, erros, refs=None):
           "- Escala m/px só com coordenadas da chaminé e campo de visão; sem elas, medidas em pixels.",
           "- ERA5 = grade de ~28 km, horária; não descreve o microambiente; data/hora aproximada entra como incerteza.",
           "- Câmera: só trechos estáveis; o desconto do movimento usa só a translação no topo da chaminé.",
-          "- Topo da chaminé estimado automaticamente (se foi o caso) pode estar errado: conferir `topo_estimado.png`."]
+          "- Topo da chaminé estimado automaticamente (se foi o caso) pode estar errado: conferir `topo_estimado.png` (ou `topo_marcado.png`, se marcado pelo usuário)."]
     (Path(pasta) / "relatorio.md").write_text("\n".join(L) + "\n")
     return Path(pasta) / "relatorio.md"
 
@@ -560,14 +620,14 @@ def incorporar_sam3(pasta, dec):
     return dec
 
 
-def executar(caminho, saida=None, referencias=True):
+def executar(caminho, saida=None, referencias=True, interativo="auto"):
     from . import conferir
 
     conf = conferir.entradas(caminho)          # TUDO conferido antes de rodar: uma mensagem só
     print(conferir.mensagem(conf), flush=True)
     if conf["erros"]:
         raise SystemExit(conferir.mensagem(conf) + "\nNada foi rodado. Corrija a config e rode de novo.")
-    efetiva, pasta, dec = preparar(caminho, saida, conferencia=conf)
+    efetiva, pasta, dec = preparar(caminho, saida, conferencia=conf, interativo=interativo)
     for a in dec["conferencia"]["avisos"][len(conf["avisos"]):]:
         print(" - AVISO:", a, flush=True)
     print("config efetiva:", efetiva, flush=True)
@@ -592,8 +652,9 @@ def main(argv=None):
     ap.add_argument("config", help="arquivo YAML (ex.: config/meu_video.yaml)")
     ap.add_argument("--saida", help="pasta de saída (padrão: results/execucao-<data>)")
     ap.add_argument("--sem-referencias", action="store_true", help="não gerar referências propostas")
+    ap.add_argument("--sem-janela", action="store_true", help="não abrir a janela para marcar o topo da chaminé (para, como antes)")
     a = ap.parse_args(argv)
-    r = executar(a.config, a.saida, referencias=not a.sem_referencias)
+    r = executar(a.config, a.saida, referencias=not a.sem_referencias, interativo=not a.sem_janela and "auto")
     return 1 if r["run_id"] is None else 0
 
 
