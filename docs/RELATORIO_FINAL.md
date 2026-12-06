@@ -203,7 +203,7 @@ Arquivos de prova: `yolo_args.yaml` (parâmetros completos), `yolo_results.csv` 
 | **Teste (Joinville, outro local)** | **0,143** | 0,044 | 0,15 | 0,67 |
 
 - Falsos positivos nos negativos fora do treino: 19 de 28.
-- **Conclusão:** o YOLO treinado com 41 imagens de uma única cena **não generaliza** para outro local, céu e tipo de
+- **Conclusão:** o YOLO treinado com 40 imagens de uma única cena (mais 9 recortes de nuvem) **não generaliza** para outro local, céu e tipo de
   fumaça. Por isso não foi adotado como detector. Um detector útil precisa de vários vídeos com rótulos revisados.
 - O detector usado na comparação (§11) é um workflow YOLO hospedado no Roboflow, treinado **fora** deste projeto e sem
   registro de treino aqui.

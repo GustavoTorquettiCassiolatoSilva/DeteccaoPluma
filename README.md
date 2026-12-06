@@ -10,8 +10,8 @@ Tudo sai de **um comando** e termina num relatório que responde ao guia da disc
 |---|---|---|
 | DEMO (sintético) | resposta conhecida | direção 176° ± 35° contra vento para 150°: **compatível**; **K = 1,96 m²/s** (verdade 2,0; ±31%) |
 | Joinville | fumaça cinza em céu nublado, câmera na mão | máscara **IoU 0,806** contra referências; direção **inconclusiva** (vento ERA5 de 0,92 m/s, variável) |
-| Moorburg | vapor branco em céu azul | YOLO + SAM 2 **IoU 0,935**; direção **106° ± 22° (ESE)**; sem data, então sem ERA5 |
-| Revap (vídeo final) | flare com fumaça preta, câmera a 6,5 km, zoom forte | SAM 3 achou a pluma em **100% dos quadros**; vento ERA5 e METAR para **ENE (~69°), ~5,9 m/s**, igual na altura da fumaça; vento na linha de visada, então a direção pelo vídeo é **inconclusiva** |
+| Moorburg | vapor branco em céu azul | detector YOLO (workflow) **IoU 0,935**; máscara SAM 2 IoU 0,910 (provisório); direção **106° ± 22° (ESE)**; sem data, então sem ERA5 |
+| Revap (vídeo final) | flare com fumaça preta, câmera a 6,5 km, zoom forte | SAM 3 achou a pluma em **100% dos quadros**; fumaça vai para **ENE (~69°), ~5,9 m/s** pelo vento (ERA5 e METAR; igual na altura da fumaça), quase para longe da câmera. O código responde **inconclusivo** (vento na linha de visada); a inclinação vista no vídeo indica ~59° se a fumaça avançou ~1 km, dentro da incerteza |
 
 Relatório completo, que responde ao guia item por item: **[docs/RELATORIO_FINAL.pdf](docs/RELATORIO_FINAL.pdf)**
 (fonte em [docs/RELATORIO_FINAL.md](docs/RELATORIO_FINAL.md); figuras, tabelas e vídeos em `docs/relatorio_final/`).
@@ -193,8 +193,8 @@ flowchart TD
 
 | Decisão | Alternativa descartada | Motivo | Prova |
 |---|---|---|---|
-| SAM 3 por texto em cada quadro na Revap | SAM 2 em vídeo + YOLO | o YOLO detectou 1 vez em 10 quadros; o SAM 3 achou a pluma em 100% (confiança 0,96–0,97) | `docs/RELATORIO_FINAL.md` §6.1 e §10; `config/revap_2021-07-19.yaml` |
-| YOLO treinado no projeto **não** adotado como detector | usar o `yolo_fumaca_best.pt` | treinado com 41 imagens de uma cena: mAP50 0,645 na validação e 0,143 no teste (Joinville); 19 falsos positivos em 28 negativos | `docs/relatorio_final/yolo_resumo.txt`, `yolo_results.csv`; `experimentos/f8_treino_yolo.py` |
+| SAM 3 por texto em cada quadro na Revap | SAM 2 em vídeo + YOLO | o YOLO detectou 1 vez em 10 quadros; o SAM 3 achou a pluma em 100% (confiança 0,96–0,97) | `docs/RELATORIO_FINAL.md`, seções 6.1 e 10; `config/revap_2021-07-19.yaml` |
+| YOLO treinado no projeto **não** adotado como detector | usar o `yolo_fumaca_best.pt` | treinado com 40 imagens de uma cena (mais 9 recortes de nuvem): mAP50 0,645 na validação e 0,143 no teste (Joinville); 19 falsos positivos em 28 negativos | `docs/relatorio_final/yolo_resumo.txt`, `yolo_results.csv`; `experimentos/f8_treino_yolo.py` |
 | SwinIR só com pluma < 64 px | SR sempre; Real-ESRGAN | pluma grande: sem ganho (+0,006 ± 0,007); pluma pequena: IoU 0,716 → 0,859. O Real-ESRGAN cria 36% mais alta frequência que o original (inventa detalhe) | `docs/relatorio_final/sr_fidelidade.csv`, `sr_pluma_pequena_x16.csv`; `experimentos/f3_superres*.py` |
 | "Inconclusivo" na direção quando a evidência não basta | sempre dar um número | teste C: 26 cenas 3D, nenhuma resposta confiante e errada; na linha de visada, os dois candidatos | `docs/relatorio_final/direcao_teste_c_resumo.csv`; `tests/test_direcao_3d.py` |
 | Vento do ERA5 a 100 m | nível de 10 m; supor giro com a altura | na Revap, de 925 a 850 hPa a direção fica a ≤ 1,3° da de 100 m (o vento não gira) | `docs/relatorio_final/revap_era5_niveis.csv`, `revap_era5_giro.csv`; `experimentos/era5_niveis_revap.py` |
@@ -202,7 +202,7 @@ flowchart TD
 | Inclinação da câmera pelo terreno (SRTM) | hipótese 0° ± 5° | com campo de visão de 7,5°, 5° são ~1280 px: a chaminé saía com −83 m. Pelo SRTM + prédio: 1,55° ± 0,3° e chaminé com 133 m | comentários em `config/revap_2021-07-19.yaml` |
 | K só com escala calibrada e modelo aplicável | calcular K sempre | sem escala, ou com vento fraco ou na linha de visada, o número não teria sentido físico (Joinville, Revap: "não se aplica") | `docs/metodologia.md` §2c; `diffusion.model_applicability` |
 | Rótulos medido / dado / modelo | misturar tudo numa tabela | o guia (§8) pede separar o observado no vídeo, o vento e o modelo | relatório de cada execução; `src/pluma/rodar.py`; `mapa.py` |
-| SAM 3 sob limite de memória (`systemd-run`) | carregar direto | sem limite, o SAM 3 travou a máquina com 3 GB livres (24/11/2026); a regra conta RAM + swap − 1 GB | `src/pluma/sam3_reserva.py`; `metodos_seg.Sam3TextDetector` |
+| SAM 3 sob limite de memória (`systemd-run`) | carregar direto | o SAM 3 precisa de ~7,1 GB; com 3–4 GB livres e sem limite, a máquina travaria (risco achado em 24/11/2026). A regra conta RAM + swap − 1 GB | `src/pluma/sam3_reserva.py`; `metodos_seg.Sam3TextDetector` |
 
 Decisões menores e o histórico completo: `docs/metodologia.md`, `docs/registro_experimentos.md`, `docs/RELATORIO_NOITE.md`.
 
