@@ -44,12 +44,12 @@ Rótulos usados em todo o texto, como pede o §8: **medido** (sai do vídeo), **
 
 | Exigência do §1 | Como o projeto atende | Prova |
 |---|---|---|
-| Detectar a região da pluma | YOLO (workflow Roboflow), 2 modelos públicos do Roboflow Universe, SAM 3 por texto, detector de fundo (DEMO) | §11 deste relatório; `src/pluma/segmentation.py`, `metodos_seg.py` |
+| Detectar a região da pluma | YOLO (workflow Roboflow), 2 modelos públicos do Roboflow Universe, SAM 3 por texto, detector de fundo (DEMO) | seção 10 deste relatório; `src/pluma/segmentation.py`, `metodos_seg.py` |
 | Segmentar e estimar atributos | SAM 2 (vídeo e imagem) e SAM 3; área, largura, altura, razão, centroide, orientação, fração da imagem | `src/pluma/plume_metrics.py` (`apparent_attributes`); `atributos_aparentes.csv` de cada execução |
 | Acompanhar no tempo | rastreio entre quadros (IoU + centroide, algoritmo húngaro), fluxo óptico | `src/pluma/tracking.py`, `plumas.py`, `flow.py` |
 | Associar a coordenadas, horários e meteorologia | config por vídeo (câmera, chaminé, data/hora, fuso), ERA5, METAR, INMET | `config/*.yaml`, `src/pluma/era5.py`, `wind.py`, `observado.py` |
-| Comparar com o vento | lado esperado na imagem e azimute da fumaça × vento | `src/pluma/direcao.py`; §10 deste relatório |
-| Avaliar limites em cenários diferentes | 4 vídeos de condições opostas + 34 recortes negativos | §2 e §11 |
+| Comparar com o vento | lado esperado na imagem e azimute da fumaça × vento | `src/pluma/direcao.py`; seção 9 deste relatório |
+| Avaliar limites em cenários diferentes | 4 vídeos de condições opostas + 34 recortes negativos | seções 2 e 10 |
 
 **O que é considerado pluma** (`docs/metodologia.md` §0): a região de fumaça ou vapor **visível e contínua a partir da
 saída de uma fonte conhecida** (chaminé, torre ou tocha), enquanto se distingue do fundo.
@@ -92,15 +92,15 @@ Tudo isso fica na seção `metadados` de cada config (`config/exemplo.yaml`, `co
 ### 2.2 Exemplos de estruturas parecidas que não são pluma (§3.1)
 
 34 recortes sem pluma em `data/negativos/`: 13 de nuvem, 10 de céu e 11 de estruturas (18 de Moorburg e 16 de Joinville).
-Eles medem os falsos positivos dos detectores (§11).
+Eles medem os falsos positivos dos detectores (seção 10).
 
 ### 2.3 Validação com o vídeo final (§3.1)
 
 **Atendido.** A professora autorizou usar um vídeo da internet no lugar de um gravado pelo aluno. O vídeo final é o
-da Revap, com origem, data, hora e local documentados (§2.1).
+da Revap, com origem, data, hora e local documentados (seção 2.1).
 - O comando gera, para qualquer vídeo, máscaras de referência **propostas** com uma folha de revisão e um comando de
   recálculo do IoU (`python -m pluma.referencias`).
-- A validação com referências anotadas existe para Joinville (5 quadros anotados por mim, figura em §6.3).
+- A validação com referências anotadas existe para Joinville (5 quadros anotados por mim, figura na seção 6.3).
 - Para a Revap não há referências anotadas; a máscara foi conferida visualmente no vídeo de saída.
 
 ---
@@ -166,7 +166,7 @@ Original e ampliada ficam ligadas: recortes com `.json` contendo quadro, região
 - **Bordas e detalhes artificiais** foram inspecionados de três formas:
   - pela razão de alta frequência;
   - por mapas de diferença;
-  - pela conservação da opacidade total (§12): o SwinIR conserva Σ τ (0,996–1,002), ou seja, não inventa fumaça.
+  - pela conservação da opacidade total (seção 11): o SwinIR conserva Σ τ (0,996–1,002), ou seja, não inventa fumaça.
 
 **Regra adotada:** `superres.modo: auto` aplica o SwinIR **antes da detecção** só quando o lado menor da pluma tem
 menos de 64 px. Esse limiar fica entre os casos testados (ajudou com 23–35 px; não mudou com ≥ 110 px); a fronteira
@@ -205,7 +205,7 @@ Arquivos de prova: `yolo_args.yaml` (parâmetros completos), `yolo_results.csv` 
 - Falsos positivos nos negativos fora do treino: 19 de 28.
 - **Conclusão:** o YOLO treinado com 40 imagens de uma única cena (mais 9 recortes de nuvem) **não generaliza** para outro local, céu e tipo de
   fumaça. Por isso não foi adotado como detector. Um detector útil precisa de vários vídeos com rótulos revisados.
-- O detector usado na comparação (§11) é um workflow YOLO hospedado no Roboflow, treinado **fora** deste projeto e sem
+- O detector usado na comparação (seção 10) é um workflow YOLO hospedado no Roboflow, treinado **fora** deste projeto e sem
   registro de treino aqui.
 
 **Imagens com anotações e predições** (exigência do §6):
