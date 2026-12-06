@@ -81,6 +81,16 @@ atualize a seção "Estado" ao fim de cada etapa.
   results/pluma-20261205T173041Z, parada depois das sementes). Agora: a cópia é limpa antes; falha do nbconvert PARA
   (tempo esgotado/kernel morto, com nbconvert.log); a execução registrada é conferida (config e hash, sha256 do vídeo,
   pasta nova); `--tempo-max-celula` (padrão 7200 s). Regressão: tests/test_rodar_execucao.py (DEMO e depois campo).
+- [x] Revap e meu_video com SAM 3 quadro a quadro (06/12/2026): detector `sam3_texto`, sem SAM 2, 2 fps, sem SR; a
+  proteção de memória do detector conta RAM + swap (como a reserva). Teste com 3 quadros: 359 s, sem erros.
+- [x] ERA5 em níveis de pressão na Revap (06/12/2026; `experimentos/era5_niveis_revap.py`): 925–850 hPa a ≤ 1,3° dos
+  100 m (o vento não gira); velocidade 5,4 → 7,2 m/s.
+- [x] Repositório preparado para o GitHub privado DeteccaoPluma (06/12/2026; só commit local, o usuário faz o push):
+  vídeos de entrada e dados dos exemplos versionados, YOLO treinado em modelos/, relatório final com vídeos de saída,
+  README novo, chaves de exemplo; instalação conferida num ambiente novo (faltavam nbconvert/ipykernel no
+  requirements; ultralytics fixado em 8.4.216); varredura de segredos no stage e no histórico: nada encontrado.
+- [ ] PENDENTE: teste C perto da linha de visada, ponta a ponta, 11 de 16 casos (aguarda o usuário rodar o
+  systemd-run) e, depois, o alerta "baixa confiança" (< 35° da visada ou sensibilidade > 0,5σ).
 
 **Noite 23→24/11/2026: execução autônoma de `docs/tarefa_noturna.md` (aprovada pelo usuário).** Andamento fase a fase em
 `docs/RELATORIO_NOITE.md`; requisitos do guia em `docs/requisitos_guia.md`. F0 feita (23:45). F1 feita (00:10): Moorburg em `config/teste_moorburg.yaml`. F2 feita (00:55): referências propostas de Moorburg e negativos. F3 feita (00:30 pelo relógio da máquina): SR antes da detecção (`superres`). F4 feita (00:50): detectores comparados; SAM 3 inviável. F5 feita (01:00): opacidade (Beer-Lambert). F6 feita (01:15): pipeline = SAM 2 vídeo + semente (detecção → cliques → opacidade), SR auto. F7 feita (01:20): direção com "inconclusivo", ressecção, azimute por projeção, precipitação. F8 feita (01:45): treino local do YOLO registrado (não adotado). F9 feita (02:05): `python -m pluma.rodar` + notebook 00. F10 e F11 (extras) feitas. F12 feita (02:15): relatório final, README, requisitos com status. **Noite concluída; nenhum push.**
