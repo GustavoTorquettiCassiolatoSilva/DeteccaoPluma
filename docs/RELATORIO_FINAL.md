@@ -1,7 +1,7 @@
 # Projeto de detecção e análise de pluma — Relatório final
 
-**Modelagem Computacional — Profa. Raquel Lobosco (UNIFESP)**
-Aluno: **[seu nome]** · Data: 06/12/2026 · Código: `pluma-chamine/` (commit `0d5d574`)
+**Modelagem Computacional — Profa. Raquel Lobosco (UNIFESP)**\
+Aluno: **Gustavo Torquetti Cassiolato Silva** · Data: 06/12/2026 · Código: [github.com/GustavoTorquettiCassiolatoSilva/DeteccaoPluma](https://github.com/GustavoTorquettiCassiolatoSilva/DeteccaoPluma) (repositório privado; commit `a014b25`)
 
 Este relatório responde, item por item, ao guia *Projeto de detecção e análise de pluma* (§1 a §10 e as perguntas 1 a 5).
 Cada resposta aponta para a prova: figura, GIF, tabela ou arquivo do projeto. As figuras e tabelas citadas estão em
@@ -276,6 +276,47 @@ Moorburg (semente pela detecção do YOLO, propagada pelo SAM 2):
 
 Revap (SAM 3 quadro a quadro; o "+" marca o topo do fogo, onde a fumaça começa):
 ![Revap](relatorio_final/revap_saida.gif)
+
+### 6.4 Como o método de segmentação foi escolhido
+
+**Candidatos comparados:**
+- **YOLO + SAM 2 em cada quadro:** o detector acha a caixa em cada quadro, e o SAM 2 desenha a máscara dentro dela.
+- **SAM 2 em vídeo:** uma semente (máscara num quadro) é propagada pelo vídeo; o detector só é usado para a semente.
+- **Limiar de escurecimento**, sem IA: os pixels mais escuros que o céu ao redor.
+- **SAM 3 por texto** ("smoke"), testado depois (seção 10).
+
+**Comparação lado a lado em Joinville** (notebook `05_comparacao_segmentacao.ipynb`), contra as minhas 5 anotações:
+
+![Comparação dos métodos em Joinville](relatorio_final/comparacao_metodos_joinville.png)
+
+| Método | IoU nos quadros 48, 96 e 420 | IoU nos 5 quadros | O que a figura mostra |
+|---|---|---|---|
+| **SAM 2 em vídeo** (semente nos quadros 0 e 378) | **0,806** (0,69–0,96) | — (2 quadros são semente) | segue a forma da pluma nos dois trechos |
+| Limiar de escurecimento | 0,360 | 0,395 | no 1º trecho pega só o núcleo escuro (0,07–0,18); no trecho com zoom vai bem (0,81–0,82) |
+| YOLO + SAM 2 em cada quadro | 0,237 | 0,142 | não detecta em 3 dos 5 quadros; quando detecta, a máscara invade o céu (quadros 48 e 420) |
+
+Os quadros 48, 96 e 420 são a comparação justa: nenhum método os usou como semente. Prova:
+`docs/relatorio_final/comparacao_metodos_iou.csv`.
+
+**Critério de escolha, declarado antes do resultado final** (`docs/metodologia.md`, "Escolha do pipeline"):
+1. sem artefato relevante (o Real-ESRGAN caiu aqui);
+2. maior IoU médio no desenvolvimento (Moorburg), com intervalo de confiança por bootstrap;
+3. desempate por falsos positivos e tempo de CPU;
+4. confirmação no teste (Joinville).
+
+**Resultado:**
+- **Desenvolvimento (Moorburg, vapor branco em céu azul):** YOLO + SAM 2 em cada quadro ganhou por pouco. Teve 0,935
+  contra 0,910 do SAM 2 em vídeo; a diferença foi de −0,025 (IC95 de −0,047 a −0,008).
+- **Teste (Joinville, fumaça cinza em céu cinza):** o mesmo método caiu para 0,142, porque o detector falha. O SAM 2 em
+  vídeo ficou com 0,806.
+- **Escolhido: SAM 2 em vídeo.** O vencedor do desenvolvimento não se confirmou no teste. O SAM 2 em vídeo depende do
+  detector só para a semente; se a detecção falha, a semente vem dos cliques, do SAM 3 ou da opacidade.
+- **Ressalva:** o SAM 2 em vídeo já tinha sido escolhido em 23/11 olhando para Joinville. Por isso os 0,806 não são uma
+  estimativa totalmente independente.
+
+**Depois, no vídeo final (Revap):** o YOLO detectou a pluma em só 1 de 10 quadros, e o SAM 3 por texto achou a pluma em
+todos (seção 10). Na Revap, a máscara passou a ser feita pelo SAM 3 em cada quadro, sem SAM 2. É mais simples e não
+depende do detector. Nos testes, o SAM 3 também foi bem em Joinville (0,791 nos quadros 48, 96 e 420).
 
 ---
 

@@ -193,6 +193,7 @@ flowchart TD
 
 | Decisão | Alternativa descartada | Motivo | Prova |
 |---|---|---|---|
+| SAM 2 em vídeo com semente (Joinville, Moorburg) | YOLO + SAM 2 em cada quadro; limiar de escurecimento | o detector em cada quadro ganhou no desenvolvimento (Moorburg: 0,935 × 0,910), mas caiu no teste (Joinville: 0,142 × 0,806); o limiar pega só o núcleo escuro (0,360) | `docs/relatorio_final/comparacao_metodos_joinville.png`, `comparacao_metodos_iou.csv`; `notebooks/05_comparacao_segmentacao.ipynb`; relatório, seção 6.4 |
 | SAM 3 por texto em cada quadro na Revap | SAM 2 em vídeo + YOLO | o YOLO detectou 1 vez em 10 quadros; o SAM 3 achou a pluma em 100% (confiança 0,96–0,97) | `docs/RELATORIO_FINAL.md`, seções 6.1 e 10; `config/revap_2021-07-19.yaml` |
 | YOLO treinado no projeto **não** adotado como detector | usar o `yolo_fumaca_best.pt` | treinado com 40 imagens de uma cena (mais 9 recortes de nuvem): mAP50 0,645 na validação e 0,143 no teste (Joinville); 19 falsos positivos em 28 negativos | `docs/relatorio_final/yolo_resumo.txt`, `yolo_results.csv`; `experimentos/f8_treino_yolo.py` |
 | SwinIR só com pluma < 64 px | SR sempre; Real-ESRGAN | pluma grande: sem ganho (+0,006 ± 0,007); pluma pequena: IoU 0,716 → 0,859. O Real-ESRGAN cria 36% mais alta frequência que o original (inventa detalhe) | `docs/relatorio_final/sr_fidelidade.csv`, `sr_pluma_pequena_x16.csv`; `experimentos/f3_superres*.py` |
@@ -203,6 +204,11 @@ flowchart TD
 | K só com escala calibrada e modelo aplicável | calcular K sempre | sem escala, ou com vento fraco ou na linha de visada, o número não teria sentido físico (Joinville, Revap: "não se aplica") | `docs/metodologia.md` §2c; `diffusion.model_applicability` |
 | Rótulos medido / dado / modelo | misturar tudo numa tabela | o guia (§8) pede separar o observado no vídeo, o vento e o modelo | relatório de cada execução; `src/pluma/rodar.py`; `mapa.py` |
 | SAM 3 sob limite de memória (`systemd-run`) | carregar direto | o SAM 3 precisa de ~7,1 GB; com 3–4 GB livres e sem limite, a máquina travaria (risco achado em 24/11/2026). A regra conta RAM + swap − 1 GB | `src/pluma/sam3_reserva.py`; `metodos_seg.Sam3TextDetector` |
+
+**Comparação lado a lado dos métodos de segmentação** (Joinville, contra as minhas anotações; detalhes na seção 6.4
+do relatório):
+
+![Comparação dos métodos em Joinville](docs/relatorio_final/comparacao_metodos_joinville.png)
 
 Decisões menores e o histórico completo: `docs/metodologia.md`, `docs/registro_experimentos.md`, `docs/RELATORIO_NOITE.md`.
 

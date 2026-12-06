@@ -1,0 +1,16 @@
+metodo,quadro,IoU,precisao,recall,area_pct,detectou,semente
+YOLO + SAM 2 quadro a quadro (roboflow),0,0.0,0.0,0.0,0.0,False,False
+YOLO + SAM 2 quadro a quadro (roboflow),48,0.156,0.166,0.709,40.417,True,False
+YOLO + SAM 2 quadro a quadro (roboflow),96,0.0,0.0,0.0,0.0,False,False
+YOLO + SAM 2 quadro a quadro (roboflow),378,0.0,0.0,0.0,0.0,False,False
+YOLO + SAM 2 quadro a quadro (roboflow),420,0.554,0.559,0.984,40.077,True,False
+SAM 2 vídeo (semente = referência),0,1.0,1.0,1.0,7.928,True,True
+SAM 2 vídeo (semente = referência),48,0.774,0.938,0.816,8.243,True,False
+SAM 2 vídeo (semente = referência),96,0.688,0.93,0.726,8.135,True,False
+SAM 2 vídeo (semente = referência),378,1.0,1.0,1.0,21.705,True,True
+SAM 2 vídeo (semente = referência),420,0.957,0.969,0.987,23.232,True,False
+limiar de escurecimento (referência),0,0.074,1.0,0.074,0.588,True,False
+limiar de escurecimento (referência),48,0.181,1.0,0.181,1.718,True,False
+limiar de escurecimento (referência),96,0.093,1.0,0.093,0.97,True,False
+limiar de escurecimento (referência),378,0.823,0.978,0.838,18.601,True,False
+limiar de escurecimento (referência),420,0.806,0.977,0.821,19.165,True,False
