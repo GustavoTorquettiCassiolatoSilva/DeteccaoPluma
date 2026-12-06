@@ -140,13 +140,18 @@ class Sam3TextDetector:
     Substitui o YOLO (e o SAM 2) quando não há detector treinado para o caso. conf = limiar das instâncias.
     """
 
-    def __init__(self, pesos, texto="smoke", conf=0.25, fator_memoria=1.6):
+    def __init__(self, pesos, texto="smoke", conf=0.25, fator_memoria=None):
         if not Path(pesos).exists():
             raise FileNotFoundError(f"pesos do SAM 3 não encontrados: {pesos} (baixar de huggingface.co/facebook/sam3).")
-        precisa = fator_memoria * Path(pesos).stat().st_size / 2**20
+        # mesma regra do SAM 3 de reserva (decisão do usuário, 24/11/2026): RAM disponível + swap livre − 1 GB >= 2,2 × pesos
+        # (06/12/2026; antes contava só a RAM e recusava com 4,9 GB de RAM + 4 GB de swap livres)
+        from .sam3_reserva import FATOR_MEMORIA, cabe, memoria_mb
+
         livre = memoria_disponivel_mb()
-        if livre is not None and livre < precisa:   # carregar sem memória trava a máquina (noite de 24/11/2026: morto com 3 GB)
-            raise MemoryError(f"SAM 3 precisa de ~{precisa:.0f} MB livres e há {livre:.0f} MB: indisponível nesta máquina.")
+        if livre is not None:   # carregar sem memória trava a máquina (noite de 24/11/2026: morto com 3 GB)
+            c = cabe(pesos, fator=FATOR_MEMORIA if fator_memoria is None else fator_memoria, mem=(livre, memoria_mb()[1]))
+            if not c["ok"]:
+                raise MemoryError(f"SAM 3 sem memória: {c['motivo']}. Rode sob systemd-run com MemorySwapMax (ver README).")
         from ultralytics.models.sam import SAM3SemanticPredictor
 
         self.texto, self.conf = texto, conf

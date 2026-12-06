@@ -44,7 +44,7 @@ modo: video                     # video | demo
 
 video:
   arquivo: data/meu_video.mp4   # se não existir, o notebook PARA com erro (não cai em DEMO sozinho)
-  fps_analise: null             # null = automático (~60 quadros nos trechos); ou 1-5 fps
+  fps_analise: 2                # SAM 3 quadro a quadro (06/12/2026, como o Revap): 2 fps; null = automático (~60 quadros)
   trechos: null                 # null = automático (trechos de câmera parada medidos); ou [{t0_s: 0, t1_s: 4}, ...]
 
 metadados:                      # §3 do guia: origem e condições documentadas
@@ -113,16 +113,21 @@ ambiente:
   orvalho_C: null
 
 deteccao:
-  detector: roboflow            # roboflow (workflow YOLO do projeto; chave em .env) | ultralytics | fundo
+  detector: sam3_texto          # SAM 3 com texto (segmentacao.texto_sam3) em CADA quadro; carregado uma vez (06/12/2026)
+                                # outros: roboflow (YOLO do projeto; chave em .env) | ultralytics | fundo
   pesos_yolo: null              # .pt, se detector = ultralytics
   conf_min: 0.25
 
+superres:
+  modo: nunca                   # com SAM 3 como detector: 'auto' carregaria o SAM 3 também no pluma.rodar (memória)
+
 segmentacao:
-  segmentador: sam2             # sam2 | nenhum
+  segmentador: nenhum           # nenhum = a máscara é a do próprio SAM 3 (sem SAM 2) | sam2
   pesos_sam: sam2.1_b.pt
   prompt: interior              # interior | centro | caixa (semente por detecção e modo quadro)
   pos_processamento: largest    # none | largest | full
-  modo: video                   # video (padrão: semente + propagação do SAM 2) | quadro
+  modo: quadro                  # quadro = detecção em cada quadro (sem propagação) | video (semente + SAM 2)
+  texto_sam3: smoke             # texto do SAM 3 como detector
   passo_video: 3                # 1 a cada N quadros no SAM 2 vídeo (deve dividir o passo da análise)
   sementes: [deteccao, cliques, sam3_texto, opacidade]   # ordem das fontes da semente (SAM 3 = reserva: só se as anteriores falharem e houver memória)
   sementes_dir: null            # cliques de semente; null = data/sementes/<nome do vídeo>

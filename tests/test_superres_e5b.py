@@ -48,6 +48,8 @@ def test_sam3_recusa_sem_memoria(tmp_path, monkeypatch):
     p = tmp_path / "sam3.pt"
     p.write_bytes(b"0" * 1024)
     monkeypatch.setattr(ms, "memoria_disponivel_mb", lambda: 0.0001)
+    from pluma import sam3_reserva
+    monkeypatch.setattr(sam3_reserva, "memoria_mb", lambda: (0.0001, 0.0))     # sem swap livre também (conta RAM + swap)
     with pytest.raises(MemoryError):
         ms.Sam3TextDetector(p)
     assert ms.memoria_disponivel_mb.__name__ == "<lambda>" or True
