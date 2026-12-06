@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html>
+<head>
+    
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.2.0/css/all.min.css"/>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css"/>
+    
+            <meta name="viewport" content="width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <style>
+                #map_e757646a5a3176f755223f5aee799cd1 {
+                    position: relative;
+                    width: 100.0vw;
+                    height: 100.0vh;
+
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+                .leaflet-container { font-size: 1rem; }
+            </style>
+
+            <style>html, body {
+                width: 100%;
+                height: 100%;
+                margin: 0;
+                padding: 0;
+            }
+            </style>
+
+            <style>/*
+ * Glyphicons Halflings -- the icon font used by folium's default Awesome Markers
+ * (Icon(prefix="glyphicon")). Extracted from Bootstrap 3's glyphicon rules only.
+ *
+ * folium previously loaded netdna's bootstrap-glyphicons.css, which despite its
+ * name ships a full Bootstrap-3 base stylesheet (normalize reset + global `body`
+ * rules) that leaked onto the host page (GH-1820). This file provides just the
+ * @font-face and .glyphicon/.glyphicon-* rules needed for the markers, with no
+ * page-wide side effects. Font files are served from jsDelivr.
+ */
+@font-face{font-family:'Glyphicons Halflings';src:url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.eot');src:url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.eot?#iefix') format('embedded-opentype'),url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.woff') format('woff'),url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.ttf') format('truetype'),url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.svg#glyphicons-halflingsregular') format('svg');}.glyphicon{position:relative;top:1px;display:inline-block;font-family:'Glyphicons Halflings';font-style:normal;font-weight:normal;line-height:1;-webkit-font-smoothing:antialiased;}
+.glyphicon-asterisk:before{content:"\2a";}
+.glyphicon-plus:before{content:"\2b";}
+.glyphicon-euro:before{content:"\20ac";}
+.glyphicon-minus:before{content:"\2212";}
+.glyphicon-cloud:before{content:"\2601";}
+.glyphicon-envelope:before{content:"\2709";}
+.glyphicon-pencil:before{content:"\270f";}
+.glyphicon-glass:before{content:"\e001";}
+.glyphicon-music:before{content:"\e002";}
+.glyphicon-search:before{content:"\e003";}
+.glyphicon-heart:before{content:"\e005";}
+.glyphicon-star:before{content:"\e006";}
+.glyphicon-star-empty:before{content:"\e007";}
+.glyphicon-user:before{content:"\e008";}
+.glyphicon-film:before{content:"\e009";}
+.glyphicon-th-large:before{content:"\e010";}
+.glyphicon-th:before{content:"\e011";}
+.glyphicon-th-list:before{content:"\e012";}
+.glyphicon-ok:before{content:"\e013";}
+.glyphicon-remove:before{content:"\e014";}
+.glyphicon-zoom-in:before{content:"\e015";}
+.glyphicon-zoom-out:before{content:"\e016";}
+.glyphicon-off:before{content:"\e017";}
+.glyphicon-signal:before{content:"\e018";}
+.glyphicon-cog:before{content:"\e019";}
+.glyphicon-trash:before{content:"\e020";}
+.glyphicon-home:before{content:"\e021";}
+.glyphicon-file:before{content:"\e022";}
+.glyphicon-time:before{content:"\e023";}
+.glyphicon-road:before{content:"\e024";}
+.glyphicon-download-alt:before{content:"\e025";}
+.glyphicon-download:before{content:"\e026";}
+.glyphicon-upload:before{content:"\e027";}
+.glyphicon-inbox:before{content:"\e028";}
+.glyphicon-play-circle:before{content:"\e029";}
+.glyphicon-repeat:before{content:"\e030";}
+.glyphicon-refresh:before{content:"\e031";}
+.glyphicon-list-alt:before{content:"\e032";}
+.glyphicon-flag:before{content:"\e034";}
+.glyphicon-headphones:before{content:"\e035";}
+.glyphicon-volume-off:before{content:"\e036";}
+.glyphicon-volume-down:before{content:"\e037";}
+.glyphicon-volume-up:before{content:"\e038";}
+.glyphicon-qrcode:before{content:"\e039";}
+.glyphicon-barcode:before{content:"\e040";}
+.glyphicon-tag:before{content:"\e041";}
+.glyphicon-tags:before{content:"\e042";}
+.glyphicon-book:before{content:"\e043";}
+.glyphicon-print:before{content:"\e045";}
+.glyphicon-font:before{content:"\e047";}
+.glyphicon-bold:before{content:"\e048";}
+.glyphicon-italic:before{content:"\e049";}
+.glyphicon-text-height:before{content:"\e050";}
+.glyphicon-text-width:before{content:"\e051";}
+.glyphicon-align-left:before{content:"\e052";}
+.glyphicon-align-center:before{content:"\e053";}
+.glyphicon-align-right:before{content:"\e054";}
+.glyphicon-align-justify:before{content:"\e055";}
+.glyphicon-list:before{content:"\e056";}
+.glyphicon-indent-left:before{content:"\e057";}
+.glyphicon-indent-right:before{content:"\e058";}
+.glyphicon-facetime-video:before{content:"\e059";}
+.glyphicon-picture:before{content:"\e060";}
+.glyphicon-map-marker:before{content:"\e062";}
+.glyphicon-adjust:before{content:"\e063";}
+.glyphicon-tint:before{content:"\e064";}
+.glyphicon-edit:before{content:"\e065";}
+.glyphicon-share:before{content:"\e066";}
+.glyphicon-check:before{content:"\e067";}
+.glyphicon-move:before{content:"\e068";}
+.glyphicon-step-backward:before{content:"\e069";}
+.glyphicon-fast-backward:before{content:"\e070";}
+.glyphicon-backward:before{content:"\e071";}
+.glyphicon-play:before{content:"\e072";}
+.glyphicon-pause:before{content:"\e073";}
+.glyphicon-stop:before{content:"\e074";}
+.glyphicon-forward:before{content:"\e075";}
+.glyphicon-fast-forward:before{content:"\e076";}
+.glyphicon-step-forward:before{content:"\e077";}
+.glyphicon-eject:before{content:"\e078";}
+.glyphicon-chevron-left:before{content:"\e079";}
+.glyphicon-chevron-right:before{content:"\e080";}
+.glyphicon-plus-sign:before{content:"\e081";}
+.glyphicon-minus-sign:before{content:"\e082";}
+.glyphicon-remove-sign:before{content:"\e083";}
+.glyphicon-ok-sign:before{content:"\e084";}
+.glyphicon-question-sign:before{content:"\e085";}
+.glyphicon-info-sign:before{content:"\e086";}
+.glyphicon-screenshot:before{content:"\e087";}
+.glyphicon-remove-circle:before{content:"\e088";}
+.glyphicon-ok-circle:before{content:"\e089";}
+.glyphicon-ban-circle:before{content:"\e090";}
+.glyphicon-arrow-left:before{content:"\e091";}
+.glyphicon-arrow-right:before{content:"\e092";}
+.glyphicon-arrow-up:before{content:"\e093";}
+.glyphicon-arrow-down:before{content:"\e094";}
+.glyphicon-share-alt:before{content:"\e095";}
+.glyphicon-resize-full:before{content:"\e096";}
+.glyphicon-resize-small:before{content:"\e097";}
+.glyphicon-exclamation-sign:before{content:"\e101";}
+.glyphicon-gift:before{content:"\e102";}
+.glyphicon-leaf:before{content:"\e103";}
+.glyphicon-eye-open:before{content:"\e105";}
+.glyphicon-eye-close:before{content:"\e106";}
+.glyphicon-warning-sign:before{content:"\e107";}
+.glyphicon-plane:before{content:"\e108";}
+.glyphicon-random:before{content:"\e110";}
+.glyphicon-comment:before{content:"\e111";}
+.glyphicon-magnet:before{content:"\e112";}
+.glyphicon-chevron-up:before{content:"\e113";}
+.glyphicon-chevron-down:before{content:"\e114";}
+.glyphicon-retweet:before{content:"\e115";}
+.glyphicon-shopping-cart:before{content:"\e116";}
+.glyphicon-folder-close:before{content:"\e117";}
+.glyphicon-folder-open:before{content:"\e118";}
+.glyphicon-resize-vertical:before{content:"\e119";}
+.glyphicon-resize-horizontal:before{content:"\e120";}
+.glyphicon-hdd:before{content:"\e121";}
+.glyphicon-bullhorn:before{content:"\e122";}
+.glyphicon-certificate:before{content:"\e124";}
+.glyphicon-thumbs-up:before{content:"\e125";}
+.glyphicon-thumbs-down:before{content:"\e126";}
+.glyphicon-hand-right:before{content:"\e127";}
+.glyphicon-hand-left:before{content:"\e128";}
+.glyphicon-hand-up:before{content:"\e129";}
+.glyphicon-hand-down:before{content:"\e130";}
+.glyphicon-circle-arrow-right:before{content:"\e131";}
+.glyphicon-circle-arrow-left:before{content:"\e132";}
+.glyphicon-circle-arrow-up:before{content:"\e133";}
+.glyphicon-circle-arrow-down:before{content:"\e134";}
+.glyphicon-globe:before{content:"\e135";}
+.glyphicon-tasks:before{content:"\e137";}
+.glyphicon-filter:before{content:"\e138";}
+.glyphicon-fullscreen:before{content:"\e140";}
+.glyphicon-dashboard:before{content:"\e141";}
+.glyphicon-heart-empty:before{content:"\e143";}
+.glyphicon-link:before{content:"\e144";}
+.glyphicon-phone:before{content:"\e145";}
+.glyphicon-usd:before{content:"\e148";}
+.glyphicon-gbp:before{content:"\e149";}
+.glyphicon-sort:before{content:"\e150";}
+.glyphicon-sort-by-alphabet:before{content:"\e151";}
+.glyphicon-sort-by-alphabet-alt:before{content:"\e152";}
+.glyphicon-sort-by-order:before{content:"\e153";}
+.glyphicon-sort-by-order-alt:before{content:"\e154";}
+.glyphicon-sort-by-attributes:before{content:"\e155";}
+.glyphicon-sort-by-attributes-alt:before{content:"\e156";}
+.glyphicon-unchecked:before{content:"\e157";}
+.glyphicon-expand:before{content:"\e158";}
+.glyphicon-collapse-down:before{content:"\e159";}
+.glyphicon-collapse-up:before{content:"\e160";}
+.glyphicon-log-in:before{content:"\e161";}
+.glyphicon-flash:before{content:"\e162";}
+.glyphicon-log-out:before{content:"\e163";}
+.glyphicon-new-window:before{content:"\e164";}
+.glyphicon-record:before{content:"\e165";}
+.glyphicon-save:before{content:"\e166";}
+.glyphicon-open:before{content:"\e167";}
+.glyphicon-saved:before{content:"\e168";}
+.glyphicon-import:before{content:"\e169";}
+.glyphicon-export:before{content:"\e170";}
+.glyphicon-send:before{content:"\e171";}
+.glyphicon-floppy-disk:before{content:"\e172";}
+.glyphicon-floppy-saved:before{content:"\e173";}
+.glyphicon-floppy-remove:before{content:"\e174";}
+.glyphicon-floppy-save:before{content:"\e175";}
+.glyphicon-floppy-open:before{content:"\e176";}
+.glyphicon-credit-card:before{content:"\e177";}
+.glyphicon-transfer:before{content:"\e178";}
+.glyphicon-cutlery:before{content:"\e179";}
+.glyphicon-header:before{content:"\e180";}
+.glyphicon-compressed:before{content:"\e181";}
+.glyphicon-earphone:before{content:"\e182";}
+.glyphicon-phone-alt:before{content:"\e183";}
+.glyphicon-tower:before{content:"\e184";}
+.glyphicon-stats:before{content:"\e185";}
+.glyphicon-sd-video:before{content:"\e186";}
+.glyphicon-hd-video:before{content:"\e187";}
+.glyphicon-subtitles:before{content:"\e188";}
+.glyphicon-sound-stereo:before{content:"\e189";}
+.glyphicon-sound-dolby:before{content:"\e190";}
+.glyphicon-sound-5-1:before{content:"\e191";}
+.glyphicon-sound-6-1:before{content:"\e192";}
+.glyphicon-sound-7-1:before{content:"\e193";}
+.glyphicon-copyright-mark:before{content:"\e194";}
+.glyphicon-registration-mark:before{content:"\e195";}
+.glyphicon-cloud-download:before{content:"\e197";}
+.glyphicon-cloud-upload:before{content:"\e198";}
+.glyphicon-tree-conifer:before{content:"\e199";}
+.glyphicon-tree-deciduous:before{content:"\e200";}
+.glyphicon-briefcase:before{content:"\1f4bc";}
+.glyphicon-calendar:before{content:"\1f4c5";}
+.glyphicon-pushpin:before{content:"\1f4cc";}
+.glyphicon-paperclip:before{content:"\1f4ce";}
+.glyphicon-camera:before{content:"\1f4f7";}
+.glyphicon-lock:before{content:"\1f512";}
+.glyphicon-bell:before{content:"\1f514";}
+.glyphicon-bookmark:before{content:"\1f516";}
+.glyphicon-fire:before{content:"\1f525";}
+.glyphicon-wrench:before{content:"\1f527";}
+</style>
+
+            <script>
+                L_NO_TOUCH = false;
+                L_DISABLE_3D = false;
+            </script>
+
+        
+    
+            
+        
+    
+            
+        
+</head>
+<body>
+    
+    <div style='position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: white; padding: 8px; font-size: 12px; border-radius: 4px; max-width: 320px'><b>moorburg_2017_commons.webm</b><br>azul = câmera e cone de visão; vermelho = chaminé (posição estimada); anéis = 100/250/500/1000 m; laranja = vento ERA5 (dado) e setor a favor do vento (<i>estimativa de modelo</i>); verde = direção da fumaça medida no vídeo (seta = alcance observado, leque = ±1σ); vermelho tracejado = posições possíveis da chaminé; amarelo = vento nas células vizinhas do ERA5 / calmaria.</div>
+    
+            <div class="folium-map" id="map_e757646a5a3176f755223f5aee799cd1" ></div>
+        
+</body>
+<script>
+    
+    
+            var map_e757646a5a3176f755223f5aee799cd1 = L.map(
+                "map_e757646a5a3176f755223f5aee799cd1",
+                {
+                    center: [53.48817913358745, 9.947243041246338],
+                    crs: L.CRS.EPSG3857,
+                    ...{
+  "zoom": 16,
+  "zoomControl": true,
+  "preferCanvas": false,
+}
+
+                }
+            );
+            L.control.scale().addTo(map_e757646a5a3176f755223f5aee799cd1);
+
+            
+
+        
+    
+            var tile_layer_7fc24d4fbfe0f027fbe3894de75ac3b4 = L.tileLayer(
+                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                {
+  "minZoom": 0,
+  "maxZoom": 18,
+  "maxNativeZoom": 18,
+  "noWrap": false,
+  "attribution": "Tiles \u0026copy; Esri \u0026mdash; Esri, Maxar, Earthstar Geographics, GIS User Community",
+  "subdomains": "abc",
+  "detectRetina": false,
+  "tms": false,
+  "opacity": 1,
+}
+
+            );
+        
+    
+            tile_layer_7fc24d4fbfe0f027fbe3894de75ac3b4.addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            var tile_layer_aad24138507ebff7f783d089f1574a81 = L.tileLayer(
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {
+  "minZoom": 0,
+  "maxZoom": 19,
+  "maxNativeZoom": 19,
+  "noWrap": false,
+  "attribution": "\u0026copy; \u003ca href=\"https://www.openstreetmap.org/copyright\"\u003eOpenStreetMap\u003c/a\u003e contributors",
+  "subdomains": "abc",
+  "detectRetina": false,
+  "tms": false,
+  "opacity": 1,
+}
+
+            );
+        
+    
+            tile_layer_aad24138507ebff7f783d089f1574a81.addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            var marker_c73977aee2f2aa745ef04283f279543a = L.marker(
+                [53.49243, 9.946017],
+                {
+}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            var icon_a73494e612a697b525b10b9e60072eba = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "camera",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+            marker_c73977aee2f2aa745ef04283f279543a.bindTooltip(
+                `<div>
+                     câmera
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                {
+                    const element = marker_c73977aee2f2aa745ef04283f279543a.getElement();
+                    if (element) {
+                        element.style.width = "";
+                        element.style.height = "";
+                        element.style.marginLeft = "";
+                        element.style.marginTop = "";
+                    }
+                }
+                marker_c73977aee2f2aa745ef04283f279543a.setIcon(icon_a73494e612a697b525b10b9e60072eba);
+            
+    
+            var polygon_9d4dab1a7ab7d84cc78e8e0302fd719d = L.polygon(
+                [[53.49243, 9.946017], [53.48906338426044, 9.956142325379538], [53.48847904946277, 9.955527065491703], [53.487934159523874, 9.954816860555404], [53.48743415442748, 9.95401880099943], [53.486984026043345, 9.953140854361255], [53.48658826829016, 9.952191785742043], [53.48625083226997, 9.951181070299052], [53.48597508682173, 9.950118798649088], [53.485763784888114, 9.949015576127456], [53.48561903603107, 9.947882416908122], [53.485542285370734, 9.946730634042202], [53.485534299157905, 9.945571726512549]],
+                {"bubblingMouseEvents": true, "color": "#4aa3ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#4aa3ff", "fillOpacity": 0.12, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 1.0, "smoothFactor": 1.0, "stroke": true, "weight": 1}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            polygon_9d4dab1a7ab7d84cc78e8e0302fd719d.bindTooltip(
+                `<div>
+                     cone de visão (eixo 151°, HFOV 63°)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var poly_line_2a2afcc6b7d47a0de22d58ddf0ee892b = L.polyline(
+                [[53.49039135608573, 9.946604988725806], [53.48977089924226, 9.94678394181627], [53.48915044239879, 9.946962894906733], [53.48852998555531, 9.947141847997196], [53.48790952871184, 9.94732080108766], [53.48728907186837, 9.947499754178121], [53.4866686150249, 9.947678707268585], [53.48604815818142, 9.947857660359048], [53.48542770133795, 9.948036613449512], [53.484807244494476, 9.948215566539975], [53.484186787651005, 9.948394519630437], [53.483566330807534, 9.9485734727209]],
+                {"bubblingMouseEvents": true, "color": "#ff5252", "dashArray": "6 6", "dashOffset": null, "fill": false, "fillColor": "#ff5252", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 0.9, "smoothFactor": 1.0, "stroke": true, "weight": 3}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            poly_line_2a2afcc6b7d47a0de22d58ddf0ee892b.bindTooltip(
+                `<div>
+                     posições possíveis da chaminé (rumo do topo no quadro × faixa de distância)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var marker_b6d8caabbfe0765d3cf0a6ca1448eefe = L.marker(
+                [53.48817913358745, 9.947243041246338],
+                {
+}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            var icon_e492de5921ae0b027cc3c93a5de664c5 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "red",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+            marker_b6d8caabbfe0765d3cf0a6ca1448eefe.bindTooltip(
+                `<div>
+                     chaminé (fonte) — posição ESTIMADA
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                {
+                    const element = marker_b6d8caabbfe0765d3cf0a6ca1448eefe.getElement();
+                    if (element) {
+                        element.style.width = "";
+                        element.style.height = "";
+                        element.style.marginLeft = "";
+                        element.style.marginTop = "";
+                    }
+                }
+                marker_b6d8caabbfe0765d3cf0a6ca1448eefe.setIcon(icon_e492de5921ae0b027cc3c93a5de664c5);
+            
+    
+            var circle_e5bf84781bf6e9fb2b1591331db028d8 = L.circle(
+                [53.48817913358745, 9.947243041246338],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": "4 6", "dashOffset": null, "fill": false, "fillColor": "white", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 100, "stroke": true, "weight": 1}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            circle_e5bf84781bf6e9fb2b1591331db028d8.bindTooltip(
+                `<div>
+                     100 m da fonte
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_1ecc6e682c205ba6a61e9d817de0a40e = L.circle(
+                [53.48817913358745, 9.947243041246338],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": "4 6", "dashOffset": null, "fill": false, "fillColor": "white", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 250, "stroke": true, "weight": 1}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            circle_1ecc6e682c205ba6a61e9d817de0a40e.bindTooltip(
+                `<div>
+                     250 m da fonte
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_1b7fc10a385af0463c8e913f2938ade2 = L.circle(
+                [53.48817913358745, 9.947243041246338],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": "4 6", "dashOffset": null, "fill": false, "fillColor": "white", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 500, "stroke": true, "weight": 1}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            circle_1b7fc10a385af0463c8e913f2938ade2.bindTooltip(
+                `<div>
+                     500 m da fonte
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_aafa985de1748c56216a903dcb7dd9f8 = L.circle(
+                [53.48817913358745, 9.947243041246338],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": "4 6", "dashOffset": null, "fill": false, "fillColor": "white", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 1000, "stroke": true, "weight": 1}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            circle_aafa985de1748c56216a903dcb7dd9f8.bindTooltip(
+                `<div>
+                     1000 m da fonte
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var polygon_2e4d1463ad27a1f38215b51b4d7f0d1c = L.polygon(
+                [[53.48817913358745, 9.947243041246338], [53.4885532543151, 9.954152240154187], [53.48834719249199, 9.954175040934885], [53.48814071005844, 9.95418049261103], [53.48793432378961, 9.954168581538411], [53.48772855021999, 9.954139337527536], [53.487523904350645, 9.95409283376903], [53.48732089836028, 9.95402918665046], [53.48712004032337, 9.953948555465042], [53.486921832938584, 9.953851142012965], [53.486726772270686, 9.953737190096343], [53.48653534650894, 9.95360698490903], [53.48634803474534, 9.953460852322854], [53.48616530577555, 9.953299158072038], [53.48598761692561, 9.953122306837855], [53.48581541290738, 9.95293074123581], [53.48564912470552, 9.952724940707887]],
+                {"bubblingMouseEvents": true, "color": "#00e676", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#00e676", "fillOpacity": 0.18, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 1.0, "smoothFactor": 1.0, "stroke": true, "weight": 1}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            polygon_2e4d1463ad27a1f38215b51b4d7f0d1c.bindTooltip(
+                `<div>
+                     fumaça pelo vídeo: 106° ± 22°, ESE; alcance observado ~459 m (medido, com hipóteses) — leque = ±22° (1σ)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var poly_line_4e9bcaed36518f17227a453c15d8dfdb = L.polyline(
+                [[53.48817913358745, 9.947243041246338], [53.487020574125296, 9.953901932262482]],
+                {"bubblingMouseEvents": true, "color": "#00e676", "dashArray": null, "dashOffset": null, "fill": false, "fillColor": "#00e676", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 0.9, "smoothFactor": 1.0, "stroke": true, "weight": 5}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            poly_line_4e9bcaed36518f17227a453c15d8dfdb.bindTooltip(
+                `<div>
+                     fumaça pelo vídeo: 106° ± 22°, ESE; alcance observado ~459 m (medido, com hipóteses)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var poly_line_a10014cf61625157b5c8e07b8d6fe79b = L.polyline(
+                [[53.487020574125296, 9.953901932262482], [53.487557752466, 9.953039185087684]],
+                {"bubblingMouseEvents": true, "color": "#00e676", "dashArray": null, "dashOffset": null, "fill": false, "fillColor": "#00e676", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 0.9, "smoothFactor": 1.0, "stroke": true, "weight": 5}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            var poly_line_39259be1483e1dc1b65286bf0dad60ea = L.polyline(
+                [[53.487020574125296, 9.953901932262482], [53.48684459887796, 9.952688699380856]],
+                {"bubblingMouseEvents": true, "color": "#00e676", "dashArray": null, "dashOffset": null, "fill": false, "fillColor": "#00e676", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 0.9, "smoothFactor": 1.0, "stroke": true, "weight": 5}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+        
+    
+            var layer_control_dc7d8d067f6555bf923afea0683dbe2b_layers = {
+                base_layers : {
+                    "Sat\u00e9lite (Esri)" : tile_layer_7fc24d4fbfe0f027fbe3894de75ac3b4,
+                    "OpenStreetMap" : tile_layer_aad24138507ebff7f783d089f1574a81,
+                },
+                overlays :  {
+                },
+            };
+            let layer_control_dc7d8d067f6555bf923afea0683dbe2b = L.control.layers(
+                layer_control_dc7d8d067f6555bf923afea0683dbe2b_layers.base_layers,
+                layer_control_dc7d8d067f6555bf923afea0683dbe2b_layers.overlays,
+                {
+  "position": "topright",
+  "collapsed": true,
+  "autoZIndex": true,
+}
+            ).addTo(map_e757646a5a3176f755223f5aee799cd1);
+
+        
+</script>
+</html>

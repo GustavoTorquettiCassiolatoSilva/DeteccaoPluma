@@ -1,0 +1,38 @@
+{
+ "quadro": 378,
+ "pontos": [
+  [
+   270.27158135981665,
+   427.0630252100839
+  ],
+  [
+   285.8193277310924,
+   222.35103132161942
+  ],
+  [
+   429.6359816653934,
+   195.14247517188676
+  ],
+  [
+   114.79411764705881,
+   230.12490450725727
+  ],
+  [
+   179.57639419404126,
+   244.37700534759347
+  ]
+ ],
+ "rotulos": [
+  1,
+  1,
+  1,
+  1,
+  0
+ ],
+ "video": "/home/claudedebian/Documentos/Unifesp/Modelagem_Computacional/pluma-chamine/data/joinville_ure_2025-11-24.mp4",
+ "video_sha256": "e9b24d5bf64db985f78b2dbfc4029d737b9ea71643ce8a2feef99a3f3b62a4d8",
+ "area_px": 88347,
+ "metodo": "SAM 2 guiado por cliques",
+ "salvo_utc": "2026-11-23T15:45:02+00:00",
+ "origem": "cópia dos cliques da referência data/referencia/joinville_ure_2025-11-24/f000378.json (usuário, 23/11/2026); refazer com a ferramenta se quiser outra semente"
+}

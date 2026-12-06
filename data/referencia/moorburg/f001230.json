@@ -1,0 +1,107 @@
+{
+ "quadro": 1230,
+ "ok": true,
+ "status": "PROPOSTA — REVISAR",
+ "pontos": [
+  [
+   1285.0,
+   322.0
+  ],
+  [
+   1211.0,
+   355.0
+  ],
+  [
+   1171.0,
+   427.0
+  ],
+  [
+   1121.0,
+   490.0
+  ],
+  [
+   1363.0,
+   301.0
+  ],
+  [
+   929.0,
+   475.0
+  ],
+  [
+   1043.0,
+   508.0
+  ],
+  [
+   1281.0,
+   242.0
+  ],
+  [
+   853.0,
+   500.0
+  ],
+  [
+   606.0,
+   471.0
+  ],
+  [
+   909.0,
+   289.0
+  ],
+  [
+   621.0,
+   300.0
+  ],
+  [
+   709.0,
+   123.0
+  ],
+  [
+   1395.0,
+   515.0
+  ],
+  [
+   391.0,
+   228.0
+  ],
+  [
+   613.0,
+   156.0
+  ]
+ ],
+ "rotulos": [
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "video": "/home/claudedebian/Documentos/Unifesp/Modelagem_Computacional/pluma-chamine/data/moorburg_2017_commons.webm",
+ "video_sha256": "1f458d0bb623875fac2d9cd669a2f69522b489a036681c4e3998b2712b4b73ac",
+ "area_px": 241940,
+ "area_contraste_px": 257535,
+ "iou_sam_contraste": 0.8524734261532642,
+ "caixa": [
+  342.0,
+  121.0,
+  1530.0,
+  656.0
+ ],
+ "topo_xy": [
+  1504.1889167933093,
+  303.5825447536008
+ ],
+ "pluma_clara": true,
+ "metodo": "SAM 2 (imagem) com caixa + cliques automáticos a partir da máscara de contraste (pluma.referencias)",
+ "salvo_utc": "2026-11-24T03:08:03+00:00"
+}

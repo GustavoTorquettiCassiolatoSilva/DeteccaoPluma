@@ -1,0 +1,24 @@
+{
+ "topo_xy_px": [
+  1031.2,
+  737.0
+ ],
+ "origem": "marcado pelo usuário",
+ "marcado_em": "2026-12-05T13:48:19-03:00",
+ "video": "revap_flare_2021-07-19.mp4",
+ "video_sha256": "4b2119f8862b99bcd744ab75bf933c2f2e4c5873db2a8e0cb5fa6fd2403d4713",
+ "resolucao": [
+  1920,
+  1080
+ ],
+ "quadro": 0,
+ "t_s": 0.0,
+ "candidatos_automaticos": [
+  [
+   1068.0,
+   628.0
+  ]
+ ],
+ "motivo_da_marcacao": "estimativa automática falhou: região persistente vazia; defina chamine.topo_xy_px",
+ "nota": "1º quadro do 1º trecho; apague este arquivo para marcar de novo"
+}

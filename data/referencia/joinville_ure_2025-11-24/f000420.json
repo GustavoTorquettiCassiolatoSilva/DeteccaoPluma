@@ -1,0 +1,22 @@
+{
+ "quadro": 420,
+ "pontos": [
+  [
+   205.48930481283423,
+   385.60236822001514
+  ],
+  [
+   438.70550038197086,
+   160.16004583651625
+  ]
+ ],
+ "rotulos": [
+  1,
+  1
+ ],
+ "video": "/home/claudedebian/Documentos/Unifesp/Modelagem_Computacional/pluma-chamine/data/joinville_ure_2025-11-24.mp4",
+ "video_sha256": "e9b24d5bf64db985f78b2dbfc4029d737b9ea71643ce8a2feef99a3f3b62a4d8",
+ "area_px": 92768,
+ "metodo": "SAM 2 guiado por cliques",
+ "salvo_utc": "2026-11-23T15:45:13+00:00"
+}

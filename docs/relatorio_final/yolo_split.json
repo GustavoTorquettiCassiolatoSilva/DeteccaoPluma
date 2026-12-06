@@ -1,0 +1,7 @@
+{
+ "criada_utc": "2026-11-24T04:22:05+00:00",
+ "antes_do_treino": true,
+ "regra": "Moorburg: treino 0–40 s, validação 50–91 s, 40–50 s excluído; Joinville = teste; negativos de nuvem só do período de treino",
+ "menor_distancia_treino_vs_outros_s": 11.030699999999996,
+ "contagem": "{('test', 'joinville'): 30, ('train', 'moorburg'): 40, ('train', 'negativo'): 9, ('val', 'moorburg'): 41}"
+}

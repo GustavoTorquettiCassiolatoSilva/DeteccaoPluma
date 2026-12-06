@@ -1,20 +1,48 @@
-# segredos
+# segredos (modelos sem valor: config/chaves_exemplo.py e .env.exemplo)
 .env
 config/chaves.py
 *.key
 secrets*
 
-# dados pesados (não versionar)
+# ferramentas locais
+.claude/
+
+# dados: só o que os exemplos precisam para rodar sem internet
 data/*
 !data/README.md
+!data/revap_flare_2021-07-19.mp4
+!data/joinville_ure_2025-11-24.mp4
+!data/moorburg_2017_commons.webm
+!data/era5/
+!data/metar/
+!data/inmet/
+!data/sementes/
+!data/referencia/
+!data/negativos/
+data/era5/*.part
+
+# resultados de execução (gerados por python -m pluma.rodar)
 results/*
 !results/.gitkeep
+
+# vídeos: só os de entrada (acima) e os de saída do relatório final
 *.mp4
 *.mov
 *.avi
+!data/revap_flare_2021-07-19.mp4
+!data/joinville_ure_2025-11-24.mp4
+!docs/relatorio_final/videos/*.mp4
+
+# ERA5 em netCDF: só o cache dos exemplos
 *.nc
+!data/era5/*.nc
+
+# pesos: só o YOLO treinado no projeto (SAM 2, SAM 3, yolo11n, SwinIR e Real-ESRGAN: baixar, ver README)
+modelos/*
+!modelos/yolo_fumaca_best.pt
 *.pt
-modelos/
+*.pth
+!modelos/yolo_fumaca_best.pt
 
 # python / jupyter
 .venv/

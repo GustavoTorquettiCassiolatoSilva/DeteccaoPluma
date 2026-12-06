@@ -1,0 +1,43 @@
+{
+ "produto": "reanalysis-era5-single-levels",
+ "pedido": {
+  "product_type": [
+   "reanalysis"
+  ],
+  "variable": [
+   "2m_dewpoint_temperature",
+   "total_precipitation"
+  ],
+  "year": [
+   "2025"
+  ],
+  "month": [
+   "11"
+  ],
+  "day": [
+   "24"
+  ],
+  "time": [
+   "09:00",
+   "10:00",
+   "11:00",
+   "12:00",
+   "13:00",
+   "14:00"
+  ],
+  "area": [
+   -25.5,
+   -49.5,
+   -26.75,
+   -48.25
+  ],
+  "data_format": "netcdf",
+  "download_format": "unarchived"
+ },
+ "ponto": [
+  -26.2434,
+  -48.8969
+ ],
+ "instante_utc": "2025-11-24T11:00:07",
+ "baixado_utc": "2026-11-24T04:16:15+00:00"
+}

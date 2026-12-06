@@ -1,0 +1,27 @@
+{
+ "val_moorburg": {
+  "mAP50": 0.6453545753252757,
+  "mAP50_95": 0.37391553185103976,
+  "P": 0.5938133030276621,
+  "R": 0.7488883619388617
+ },
+ "teste_joinville": {
+  "mAP50": 0.14323265698605991,
+  "mAP50_95": 0.04403527611250877,
+  "P": 0.15151977097208177,
+  "R": 0.6666666666666666
+ }
+}
+
+                        IoU  detectou  n
+caso                                    
+Joinville (teste)     0.049       0.8  5
+Moorburg (validação)  0.266       1.0  6
+
+                                    size  sum
+video                    tipo                
+joinville_ure_2025-11-24 estrutura     3    3
+                         nuvem        13    7
+moorburg_2017_commons    ceu           3    2
+                         estrutura     3    2
+                         nuvem         6    5

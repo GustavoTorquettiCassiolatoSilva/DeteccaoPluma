@@ -1,0 +1,157 @@
+arquivo,video,tipo,n_det,conf_max,falso_positivo,detector
+moorburg192_000120_0.png,moorburg_2017_commons,nuvem,0,,False,workflow YOLO (usuário)
+moorburg192_000120_1.png,moorburg_2017_commons,nuvem,1,0.7705078125,True,workflow YOLO (usuário)
+moorburg192_000120_2.png,moorburg_2017_commons,nuvem,1,0.58056640625,True,workflow YOLO (usuário)
+moorburg192_000570_0.png,moorburg_2017_commons,nuvem,0,,False,workflow YOLO (usuário)
+moorburg192_000570_1.png,moorburg_2017_commons,nuvem,1,0.60498046875,True,workflow YOLO (usuário)
+moorburg192_000570_2.png,moorburg_2017_commons,nuvem,0,,False,workflow YOLO (usuário)
+moorburg192_001020_0.png,moorburg_2017_commons,nuvem,1,0.454345703125,True,workflow YOLO (usuário)
+moorburg192_001020_1.png,moorburg_2017_commons,nuvem,1,0.5458984375,True,workflow YOLO (usuário)
+moorburg192_001020_2.png,moorburg_2017_commons,nuvem,0,,False,workflow YOLO (usuário)
+moorburg192_001470_0.png,moorburg_2017_commons,nuvem,0,,False,workflow YOLO (usuário)
+moorburg192_001470_1.png,moorburg_2017_commons,nuvem,1,0.5400390625,True,workflow YOLO (usuário)
+moorburg192_001470_2.png,moorburg_2017_commons,nuvem,1,0.96142578125,True,workflow YOLO (usuário)
+moorburg192_001920_0.png,moorburg_2017_commons,nuvem,0,,False,workflow YOLO (usuário)
+moorburg192_001920_1.png,moorburg_2017_commons,nuvem,0,,False,workflow YOLO (usuário)
+moorburg192_001920_2.png,moorburg_2017_commons,nuvem,0,,False,workflow YOLO (usuário)
+moorburg192_002370_0.png,moorburg_2017_commons,nuvem,1,0.583984375,True,workflow YOLO (usuário)
+moorburg192_002370_1.png,moorburg_2017_commons,nuvem,0,,False,workflow YOLO (usuário)
+moorburg192_002370_2.png,moorburg_2017_commons,nuvem,1,0.546875,True,workflow YOLO (usuário)
+moorburg_000120_0.png,moorburg_2017_commons,ceu,0,,False,workflow YOLO (usuário)
+moorburg_000120_1.png,moorburg_2017_commons,estrutura,0,,False,workflow YOLO (usuário)
+moorburg_000570_0.png,moorburg_2017_commons,ceu,0,,False,workflow YOLO (usuário)
+moorburg_000570_1.png,moorburg_2017_commons,estrutura,1,0.64404296875,True,workflow YOLO (usuário)
+moorburg_001020_0.png,moorburg_2017_commons,ceu,0,,False,workflow YOLO (usuário)
+moorburg_001020_1.png,moorburg_2017_commons,ceu,0,,False,workflow YOLO (usuário)
+moorburg_001020_2.png,moorburg_2017_commons,estrutura,0,,False,workflow YOLO (usuário)
+moorburg_001020_3.png,moorburg_2017_commons,estrutura,0,,False,workflow YOLO (usuário)
+moorburg_001470_0.png,moorburg_2017_commons,ceu,0,,False,workflow YOLO (usuário)
+moorburg_001470_1.png,moorburg_2017_commons,ceu,0,,False,workflow YOLO (usuário)
+moorburg_001470_2.png,moorburg_2017_commons,ceu,0,,False,workflow YOLO (usuário)
+moorburg_001470_3.png,moorburg_2017_commons,estrutura,0,,False,workflow YOLO (usuário)
+moorburg_001920_0.png,moorburg_2017_commons,ceu,0,,False,workflow YOLO (usuário)
+moorburg_001920_1.png,moorburg_2017_commons,estrutura,0,,False,workflow YOLO (usuário)
+moorburg_001920_2.png,moorburg_2017_commons,estrutura,1,0.453369140625,True,workflow YOLO (usuário)
+moorburg_002370_0.png,moorburg_2017_commons,ceu,0,,False,workflow YOLO (usuário)
+moorburg_002370_1.png,moorburg_2017_commons,ceu,0,,False,workflow YOLO (usuário)
+moorburg_002370_2.png,moorburg_2017_commons,estrutura,0,,False,workflow YOLO (usuário)
+joinville_000000_0.png,joinville_ure_2025-11-24,nuvem,0,,False,workflow YOLO (usuário)
+joinville_000000_1.png,joinville_ure_2025-11-24,nuvem,0,,False,workflow YOLO (usuário)
+joinville_000000_2.png,joinville_ure_2025-11-24,nuvem,0,,False,workflow YOLO (usuário)
+joinville_000000_3.png,joinville_ure_2025-11-24,nuvem,0,,False,workflow YOLO (usuário)
+joinville_000060_0.png,joinville_ure_2025-11-24,nuvem,0,,False,workflow YOLO (usuário)
+joinville_000060_1.png,joinville_ure_2025-11-24,nuvem,0,,False,workflow YOLO (usuário)
+joinville_000060_2.png,joinville_ure_2025-11-24,nuvem,0,,False,workflow YOLO (usuário)
+joinville_000060_3.png,joinville_ure_2025-11-24,nuvem,1,0.529296875,True,workflow YOLO (usuário)
+joinville_000120_0.png,joinville_ure_2025-11-24,nuvem,0,,False,workflow YOLO (usuário)
+joinville_000120_1.png,joinville_ure_2025-11-24,nuvem,0,,False,workflow YOLO (usuário)
+joinville_000120_2.png,joinville_ure_2025-11-24,nuvem,0,,False,workflow YOLO (usuário)
+joinville_000120_3.png,joinville_ure_2025-11-24,nuvem,0,,False,workflow YOLO (usuário)
+joinville_000390_0.png,joinville_ure_2025-11-24,nuvem,1,0.4873046875,True,workflow YOLO (usuário)
+joinville_000390_1.png,joinville_ure_2025-11-24,estrutura,0,,False,workflow YOLO (usuário)
+joinville_000390_2.png,joinville_ure_2025-11-24,estrutura,0,,False,workflow YOLO (usuário)
+joinville_000390_3.png,joinville_ure_2025-11-24,estrutura,0,,False,workflow YOLO (usuário)
+moorburg192_000120_0.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_000120_1.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_000120_2.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_000570_0.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_000570_1.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_000570_2.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_001020_0.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_001020_1.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_001020_2.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_001470_0.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_001470_1.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_001470_2.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_001920_0.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_001920_1.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_001920_2.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_002370_0.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_002370_1.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg192_002370_2.png,moorburg_2017_commons,nuvem,0,,False,chimney-pgkuy/1
+moorburg_000120_0.png,moorburg_2017_commons,ceu,0,,False,chimney-pgkuy/1
+moorburg_000120_1.png,moorburg_2017_commons,estrutura,0,,False,chimney-pgkuy/1
+moorburg_000570_0.png,moorburg_2017_commons,ceu,0,,False,chimney-pgkuy/1
+moorburg_000570_1.png,moorburg_2017_commons,estrutura,0,,False,chimney-pgkuy/1
+moorburg_001020_0.png,moorburg_2017_commons,ceu,0,,False,chimney-pgkuy/1
+moorburg_001020_1.png,moorburg_2017_commons,ceu,0,,False,chimney-pgkuy/1
+moorburg_001020_2.png,moorburg_2017_commons,estrutura,1,0.34260791540145874,True,chimney-pgkuy/1
+moorburg_001020_3.png,moorburg_2017_commons,estrutura,0,,False,chimney-pgkuy/1
+moorburg_001470_0.png,moorburg_2017_commons,ceu,0,,False,chimney-pgkuy/1
+moorburg_001470_1.png,moorburg_2017_commons,ceu,0,,False,chimney-pgkuy/1
+moorburg_001470_2.png,moorburg_2017_commons,ceu,0,,False,chimney-pgkuy/1
+moorburg_001470_3.png,moorburg_2017_commons,estrutura,0,,False,chimney-pgkuy/1
+moorburg_001920_0.png,moorburg_2017_commons,ceu,0,,False,chimney-pgkuy/1
+moorburg_001920_1.png,moorburg_2017_commons,estrutura,0,,False,chimney-pgkuy/1
+moorburg_001920_2.png,moorburg_2017_commons,estrutura,0,,False,chimney-pgkuy/1
+moorburg_002370_0.png,moorburg_2017_commons,ceu,0,,False,chimney-pgkuy/1
+moorburg_002370_1.png,moorburg_2017_commons,ceu,0,,False,chimney-pgkuy/1
+moorburg_002370_2.png,moorburg_2017_commons,estrutura,0,,False,chimney-pgkuy/1
+joinville_000000_0.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000000_1.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000000_2.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000000_3.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000060_0.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000060_1.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000060_2.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000060_3.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000120_0.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000120_1.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000120_2.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000120_3.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000390_0.png,joinville_ure_2025-11-24,nuvem,0,,False,chimney-pgkuy/1
+joinville_000390_1.png,joinville_ure_2025-11-24,estrutura,0,,False,chimney-pgkuy/1
+joinville_000390_2.png,joinville_ure_2025-11-24,estrutura,0,,False,chimney-pgkuy/1
+joinville_000390_3.png,joinville_ure_2025-11-24,estrutura,0,,False,chimney-pgkuy/1
+moorburg192_000120_0.png,moorburg_2017_commons,nuvem,0,,False,smoke-detection-cp8ei/2
+moorburg192_000120_1.png,moorburg_2017_commons,nuvem,1,0.7995922565460205,True,smoke-detection-cp8ei/2
+moorburg192_000120_2.png,moorburg_2017_commons,nuvem,1,0.8520798683166504,True,smoke-detection-cp8ei/2
+moorburg192_000570_0.png,moorburg_2017_commons,nuvem,1,0.7687234282493591,True,smoke-detection-cp8ei/2
+moorburg192_000570_1.png,moorburg_2017_commons,nuvem,1,0.2593979239463806,True,smoke-detection-cp8ei/2
+moorburg192_000570_2.png,moorburg_2017_commons,nuvem,1,0.6322322487831116,True,smoke-detection-cp8ei/2
+moorburg192_001020_0.png,moorburg_2017_commons,nuvem,1,0.3608618378639221,True,smoke-detection-cp8ei/2
+moorburg192_001020_1.png,moorburg_2017_commons,nuvem,0,,False,smoke-detection-cp8ei/2
+moorburg192_001020_2.png,moorburg_2017_commons,nuvem,1,0.29978084564208984,True,smoke-detection-cp8ei/2
+moorburg192_001470_0.png,moorburg_2017_commons,nuvem,0,,False,smoke-detection-cp8ei/2
+moorburg192_001470_1.png,moorburg_2017_commons,nuvem,1,0.26553356647491455,True,smoke-detection-cp8ei/2
+moorburg192_001470_2.png,moorburg_2017_commons,nuvem,1,0.5450934767723083,True,smoke-detection-cp8ei/2
+moorburg192_001920_0.png,moorburg_2017_commons,nuvem,1,0.3419311046600342,True,smoke-detection-cp8ei/2
+moorburg192_001920_1.png,moorburg_2017_commons,nuvem,1,0.5942414999008179,True,smoke-detection-cp8ei/2
+moorburg192_001920_2.png,moorburg_2017_commons,nuvem,0,,False,smoke-detection-cp8ei/2
+moorburg192_002370_0.png,moorburg_2017_commons,nuvem,0,,False,smoke-detection-cp8ei/2
+moorburg192_002370_1.png,moorburg_2017_commons,nuvem,1,0.7520091533660889,True,smoke-detection-cp8ei/2
+moorburg192_002370_2.png,moorburg_2017_commons,nuvem,1,0.5138616561889648,True,smoke-detection-cp8ei/2
+moorburg_000120_0.png,moorburg_2017_commons,ceu,0,,False,smoke-detection-cp8ei/2
+moorburg_000120_1.png,moorburg_2017_commons,estrutura,1,0.8587316870689392,True,smoke-detection-cp8ei/2
+moorburg_000570_0.png,moorburg_2017_commons,ceu,0,,False,smoke-detection-cp8ei/2
+moorburg_000570_1.png,moorburg_2017_commons,estrutura,2,0.7624343633651733,True,smoke-detection-cp8ei/2
+moorburg_001020_0.png,moorburg_2017_commons,ceu,0,,False,smoke-detection-cp8ei/2
+moorburg_001020_1.png,moorburg_2017_commons,ceu,1,0.6798126697540283,True,smoke-detection-cp8ei/2
+moorburg_001020_2.png,moorburg_2017_commons,estrutura,1,0.2611262798309326,True,smoke-detection-cp8ei/2
+moorburg_001020_3.png,moorburg_2017_commons,estrutura,0,,False,smoke-detection-cp8ei/2
+moorburg_001470_0.png,moorburg_2017_commons,ceu,1,0.8578929901123047,True,smoke-detection-cp8ei/2
+moorburg_001470_1.png,moorburg_2017_commons,ceu,0,,False,smoke-detection-cp8ei/2
+moorburg_001470_2.png,moorburg_2017_commons,ceu,0,,False,smoke-detection-cp8ei/2
+moorburg_001470_3.png,moorburg_2017_commons,estrutura,0,,False,smoke-detection-cp8ei/2
+moorburg_001920_0.png,moorburg_2017_commons,ceu,1,0.8495816588401794,True,smoke-detection-cp8ei/2
+moorburg_001920_1.png,moorburg_2017_commons,estrutura,0,,False,smoke-detection-cp8ei/2
+moorburg_001920_2.png,moorburg_2017_commons,estrutura,1,0.4228813052177429,True,smoke-detection-cp8ei/2
+moorburg_002370_0.png,moorburg_2017_commons,ceu,0,,False,smoke-detection-cp8ei/2
+moorburg_002370_1.png,moorburg_2017_commons,ceu,1,0.4940991997718811,True,smoke-detection-cp8ei/2
+moorburg_002370_2.png,moorburg_2017_commons,estrutura,1,0.7297013401985168,True,smoke-detection-cp8ei/2
+joinville_000000_0.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000000_1.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000000_2.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000000_3.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000060_0.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000060_1.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000060_2.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000060_3.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000120_0.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000120_1.png,joinville_ure_2025-11-24,nuvem,1,0.2922205924987793,True,smoke-detection-cp8ei/2
+joinville_000120_2.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000120_3.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000390_0.png,joinville_ure_2025-11-24,nuvem,0,,False,smoke-detection-cp8ei/2
+joinville_000390_1.png,joinville_ure_2025-11-24,estrutura,0,,False,smoke-detection-cp8ei/2
+joinville_000390_2.png,joinville_ure_2025-11-24,estrutura,0,,False,smoke-detection-cp8ei/2
+joinville_000390_3.png,joinville_ure_2025-11-24,estrutura,0,,False,smoke-detection-cp8ei/2
