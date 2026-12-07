@@ -147,6 +147,53 @@ systemd-run --user --scope -p MemoryMax=5200M -p MemorySwapMax=4G \
 Em 06/12/2026, **253 testes passam** (~3–5 min na CPU). Eles incluem o teste C da direção (26 cenas 3D com a resposta
 conhecida) e uma regressão que roda o comando inteiro duas vezes: DEMO e depois uma config de campo.
 
+## Tutorial rápido: rodar com o seu vídeo
+
+1. **Coloque o vídeo e crie a sua config** (a partir do modelo):
+   ```bash
+   cp meu_video.mp4 data/
+   cp config/meu_video.yaml config/meu_caso.yaml
+   ```
+
+2. **Preencha a config** (`config/meu_caso.yaml`). O mínimo:
+   ```yaml
+   video:
+     arquivo: data/meu_video.mp4
+   metadados:
+     data_hora_local: "2026-12-07 10:00:00"   # quando foi filmado
+     fuso: America/Sao_Paulo
+   camera:
+     lat: -23.2220                  # onde você estava
+     lon: -45.8940
+     azimute_graus: 68              # para onde a câmera apontava
+     azimute_referencia: verdadeiro # "verdadeiro" se tirou do mapa; "magnetico" se foi pela bússola do celular
+   chamine:
+     lat: -23.1995                  # onde fica a chaminé
+     lon: -45.8347
+   ```
+   - Coordenadas: no Google Maps, clique com o botão direito no ponto e copie os números.
+   - Opcionais que melhoram o resultado: `camera.hfov_graus` ou `focal_equiv_mm` (zoom),
+     `chamine.topo_m` (altura da chaminé) e `vento.metar_estacao` (aeroporto próximo, para conferir o vento).
+   - O que ficar em branco sai no relatório como "não calculado: falta X", sem travar.
+
+3. **Rode:**
+   ```bash
+   .venv/bin/python -m pluma.rodar config/meu_caso.yaml
+   ```
+   - Se o programa não achar de onde a fumaça sai, abre uma janela: clique no topo da chaminé, confira
+     o ponto ampliado e aperte Enter. O ponto fica salvo.
+   - A config modelo usa o **SAM 3** (precisa dos pesos e de ~7 GB de memória; veja Instalação). Com pouca
+     memória, rode com o `systemd-run` mostrado acima.
+
+4. **Veja o resultado:**
+   - `results/execucao-<data>/relatorio.md`: o relatório, com todas as respostas;
+   - `results/execucao-<data>/mapa.html`: abra no navegador;
+   - `results/pluma-<data>/saida_sobreposicao.mp4`: o vídeo com a fumaça marcada.
+
+**Vento:** o ERA5 só publica os dados uns 5 dias depois da data. Para vídeos recentes, rode de novo
+depois desse prazo para ter a comparação com o vento. Para datas novas, é preciso a chave do Copernicus
+em `config/chaves.py`.
+
 ## Como funciona
 
 ```mermaid
