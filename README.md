@@ -149,11 +149,19 @@ conhecida) e uma regressão que roda o comando inteiro duas vezes: DEMO e depois
 
 ## Tutorial rápido: rodar com o seu vídeo
 
-1. **Coloque o vídeo e crie a sua config** (a partir do modelo):
+1. **Coloque o vídeo e crie a sua config.** Abra o terminal **dentro da pasta do projeto** e rode:
    ```bash
-   cp meu_video.mp4 data/
-   cp config/meu_video.yaml config/meu_caso.yaml
+   # Copia o SEU vídeo para a pasta data/ (é onde o programa procura os vídeos).
+   # Troque "~/Downloads/SEU_VIDEO.mp4" pelo caminho e nome do seu arquivo.
+   # Sem terminal: basta arrastar o vídeo para dentro da pasta data/.
+   cp ~/Downloads/SEU_VIDEO.mp4 data/
+
+   # Cria a SUA configuração copiando o modelo (o modelo original fica intacto).
+   # Troque "SEU_CASO" pelo nome que quiser. Sem terminal: copie e cole o
+   # config/meu_video.yaml e renomeie a cópia.
+   cp config/meu_video.yaml config/SEU_CASO.yaml
    ```
+   Depois, abra o `config/SEU_CASO.yaml` num editor de texto (por exemplo, o VS Code) para o passo 2.
 
 2. **Preencha a config** (`config/meu_caso.yaml`). O mínimo:
    ```yaml
