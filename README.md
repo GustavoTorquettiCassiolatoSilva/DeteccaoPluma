@@ -161,46 +161,47 @@ conhecida) e uma regressão que roda o comando inteiro duas vezes: DEMO e depois
    # config/meu_video.yaml e renomeie a cópia.
    cp config/meu_video.yaml config/SEU_CASO.yaml
    ```
-   Depois, abra o `config/SEU_CASO.yaml` num editor de texto (por exemplo, o VS Code) para o passo 2.
 
-2. **Preencha a config** (`config/meu_caso.yaml`). O mínimo:
+2. **Preencha a config.** Abra o `config/SEU_CASO.yaml` num editor de texto (por exemplo, o VS Code) e
+   preencha pelo menos estes campos:
    ```yaml
    video:
-     arquivo: data/meu_video.mp4
+     arquivo: data/SEU_VIDEO.mp4        # o mesmo nome do vídeo que você copiou no passo 1
    metadados:
-     data_hora_local: "2026-12-07 10:00:00"   # quando foi filmado
-     fuso: America/Sao_Paulo
+     data_hora_local: "2026-12-07 10:00:00"   # data e hora em que o vídeo foi filmado (horário local)
+     fuso: America/Sao_Paulo            # fuso horário do local
    camera:
-     lat: -23.2220                  # onde você estava
-     lon: -45.8940
-     azimute_graus: 68              # para onde a câmera apontava
-     azimute_referencia: verdadeiro # "verdadeiro" se tirou do mapa; "magnetico" se foi pela bússola do celular
+     lat: -23.2220                      # latitude de onde você estava filmando
+     lon: -45.8940                      # longitude de onde você estava filmando
+     azimute_graus: 68                  # para onde a câmera apontava, em graus (0 = norte, 90 = leste)
+     azimute_referencia: verdadeiro     # "verdadeiro" se mediu no mapa; "magnetico" se foi pela bússola do celular
    chamine:
-     lat: -23.1995                  # onde fica a chaminé
-     lon: -45.8347
+     lat: -23.1995                      # latitude da chaminé
+     lon: -45.8347                      # longitude da chaminé
    ```
-   - Coordenadas: no Google Maps, clique com o botão direito no ponto e copie os números.
-   - Opcionais que melhoram o resultado: `camera.hfov_graus` ou `focal_equiv_mm` (zoom),
-     `chamine.topo_m` (altura da chaminé) e `vento.metar_estacao` (aeroporto próximo, para conferir o vento).
-   - O que ficar em branco sai no relatório como "não calculado: falta X", sem travar.
+   - **Coordenadas:** no Google Maps, clique com o botão direito no ponto e clique nos números para copiá-los.
+   - **Opcionais que melhoram o resultado:** `camera.hfov_graus` ou `focal_equiv_mm` (zoom da câmera),
+     `chamine.topo_m` (altura da chaminé) e `vento.metar_estacao` (código do aeroporto próximo, para
+     conferir o vento).
+   - O que ficar em branco sai no relatório como "não calculado: falta X", sem travar o programa.
 
-3. **Rode:**
+3. **Rode** (use o nome da sua config):
    ```bash
-   .venv/bin/python -m pluma.rodar config/meu_caso.yaml
+   .venv/bin/python -m pluma.rodar config/SEU_CASO.yaml
    ```
-   - Se o programa não achar de onde a fumaça sai, abre uma janela: clique no topo da chaminé, confira
-     o ponto ampliado e aperte Enter. O ponto fica salvo.
+   - Se o programa não achar de onde a fumaça sai, abre uma janela: clique no topo da chaminé, confira o
+     ponto ampliado e aperte Enter. O ponto fica salvo e não é pedido de novo.
    - A config modelo usa o **SAM 3** (precisa dos pesos e de ~7 GB de memória; veja Instalação). Com pouca
-     memória, rode com o `systemd-run` mostrado acima.
+     memória, rode com o `systemd-run` mostrado em Instalação.
 
-4. **Veja o resultado:**
+4. **Veja o resultado.** Cada execução cria pastas novas, com a data e a hora no nome:
    - `results/execucao-<data>/relatorio.md`: o relatório, com todas as respostas;
-   - `results/execucao-<data>/mapa.html`: abra no navegador;
+   - `results/execucao-<data>/mapa.html`: o mapa (abra no navegador);
    - `results/pluma-<data>/saida_sobreposicao.mp4`: o vídeo com a fumaça marcada.
 
 **Vento:** o ERA5 só publica os dados uns 5 dias depois da data. Para vídeos recentes, rode de novo
-depois desse prazo para ter a comparação com o vento. Para datas novas, é preciso a chave do Copernicus
-em `config/chaves.py`.
+depois desse prazo para ter a comparação com o vento. Para datas que ainda não estão em `data/era5/`,
+é preciso a chave do Copernicus em `config/chaves.py`.
 
 ## Como funciona
 
