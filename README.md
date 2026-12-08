@@ -1,18 +1,28 @@
-# DeteccaoPluma — detecção e análise de pluma de chaminé em vídeo
+# DeteccaoPluma: para onde vai a fumaça de uma chaminé?
 
-Projeto final de Modelagem Computacional (UNIFESP, Profa. Raquel Lobosco). A partir de um vídeo e de alguns metadados
-(posição e rumo da câmera, data e hora), o projeto detecta e segmenta a pluma quadro a quadro, mede como ela muda no
-tempo, estima para onde a fumaça vai em 3D (com margem de erro ou "inconclusivo"), compara com o vento do ERA5 e de
-estações, desenha um mapa e, só quando há escala calibrada e o modelo se aplica, estima o coeficiente de difusão K.
-Tudo sai de **um comando** e termina num relatório que responde ao guia da disciplina.
+Projeto final de Modelagem Computacional (UNIFESP, Profa. Raquel Lobosco), por Gustavo Torquetti Cassiolato Silva.
 
-## Vídeo de apresentação
+A partir de um vídeo de uma chaminé, o programa **encontra a fumaça em cada quadro**, **mede a forma e o movimento
+dela**, **estima para onde ela vai no mapa** e **confere com o vento real daquele dia** (dados do ERA5 e da estação do
+aeroporto). Tudo roda com **um comando** e termina num relatório com mapa.
 
-[![Vídeo de apresentação do projeto](https://img.youtube.com/vi/ID_DO_VIDEO/maxresdefault.jpg)](https://youtu.be/iOVXXDm06Ys)
+## Assista à apresentação (5 min)
 
-Apresentação do projeto: as 11 etapas em ordem, com as provas de cada uma (detecção, segmentação,
-marcação do topo, vento do ERA5, direção no mapa e resultados nos quatro vídeos), e como cheguei a cada escolha.
-Clique na imagem para assistir no YouTube.
+[![Vídeo de apresentação do projeto](https://img.youtube.com/vi/iOVXXDm06Ys/hqdefault.jpg)](https://www.youtube.com/watch?v=iOVXXDm06Ys)
+
+**[Assistir no YouTube](https://www.youtube.com/watch?v=iOVXXDm06Ys)**: as 11 etapas do projeto em ordem, com as provas
+de cada uma, e como cheguei a cada escolha.
+
+## Em resumo
+
+- **O que entra:** um vídeo, a posição da câmera e da chaminé, para onde a câmera apontava, e a data e a hora.
+- **O que sai:** o vídeo com a fumaça marcada, um mapa com a direção da fumaça e do vento, e um relatório.
+- **Como acha a fumaça:** com o SAM 3, uma inteligência artificial da Meta que encontra a fumaça só pela palavra
+  "smoke", ou com o SAM 2, que acompanha a fumaça pelo vídeo a partir de um ponto de partida.
+- **Honesto quando não dá:** se os dados não bastam para uma resposta, o programa diz "inconclusivo" e explica o
+  motivo, em vez de inventar um número.
+
+## Resultados nos quatro vídeos testados
 
 | Vídeo | Condição | Resultado principal |
 |---|---|---|
@@ -21,8 +31,14 @@ Clique na imagem para assistir no YouTube.
 | Moorburg | vapor branco em céu azul | detector YOLO (workflow) **IoU 0,935**; máscara SAM 2 IoU 0,910 (provisório); direção **106° ± 22° (ESE)**; sem data, então sem ERA5 |
 | Revap (vídeo final) | flare com fumaça preta, câmera a 6,5 km, zoom forte | SAM 3 achou a pluma em **100% dos quadros**; fumaça vai para **ENE (~69°), ~5,9 m/s** pelo vento (ERA5 e METAR; igual na altura da fumaça), quase para longe da câmera. O código responde **inconclusivo** (vento na linha de visada); a inclinação vista no vídeo indica ~59° se a fumaça avançou ~1 km, dentro da incerteza |
 
-Relatório completo, que responde ao guia item por item: **[docs/RELATORIO_FINAL.pdf](docs/RELATORIO_FINAL.pdf)**
-(fonte em [docs/RELATORIO_FINAL.md](docs/RELATORIO_FINAL.md); figuras, tabelas e vídeos em `docs/relatorio_final/`).
+*IoU = quanto a área de fumaça encontrada coincide com a área certa, de 0 (nada) a 1 (perfeito).*
+
+**Quer rodar com o seu próprio vídeo?** Veja a [Instalação](#instalação) e o
+[Tutorial rápido](#tutorial-rápido-rodar-com-o-seu-vídeo).
+
+**Relatório completo**, que responde ao guia da disciplina item por item:
+**[docs/RELATORIO_FINAL.pdf](docs/RELATORIO_FINAL.pdf)** (fonte em [docs/RELATORIO_FINAL.md](docs/RELATORIO_FINAL.md);
+figuras, tabelas e vídeos em `docs/relatorio_final/`).
 
 ## Estrutura de pastas
 
