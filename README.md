@@ -8,7 +8,7 @@ aeroporto). Tudo roda com **um comando** e termina num relatório com mapa.
 
 ## Assista à apresentação (5 min)
 
-[![Vídeo de apresentação do projeto](https://img.youtube.com/vi/iOVXXDm06Ys/hqdefault.jpg)](https://www.youtube.com/watch?v=iOVXXDm06Ys)
+[![Vídeo de apresentação do projeto](https://img.youtube.com/vi/iOVXXDm06Ys/maxresdefault.jpg)](https://www.youtube.com/watch?v=iOVXXDm06Ys)
 
 **[Assistir no YouTube](https://www.youtube.com/watch?v=iOVXXDm06Ys)**: as 11 etapas do projeto em ordem, com as provas
 de cada uma, e como cheguei a cada escolha.
