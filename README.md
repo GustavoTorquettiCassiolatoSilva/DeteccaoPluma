@@ -6,6 +6,14 @@ tempo, estima para onde a fumaça vai em 3D (com margem de erro ou "inconclusivo
 estações, desenha um mapa e, só quando há escala calibrada e o modelo se aplica, estima o coeficiente de difusão K.
 Tudo sai de **um comando** e termina num relatório que responde ao guia da disciplina.
 
+## Vídeo de apresentação
+
+[![Vídeo de apresentação do projeto](https://img.youtube.com/vi/ID_DO_VIDEO/maxresdefault.jpg)](https://youtu.be/iOVXXDm06Ys)
+
+Apresentação do projeto: as 11 etapas em ordem, com as provas de cada uma (detecção, segmentação,
+marcação do topo, vento do ERA5, direção no mapa e resultados nos quatro vídeos), e como cheguei a cada escolha.
+Clique na imagem para assistir no YouTube.
+
 | Vídeo | Condição | Resultado principal |
 |---|---|---|
 | DEMO (sintético) | resposta conhecida | direção 176° ± 35° contra vento para 150°: **compatível**; **K = 1,96 m²/s** (verdade 2,0; ±31%) |
